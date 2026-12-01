@@ -234,7 +234,7 @@ export default function LeadBoard() {
       const alle = []
       for (let from = 0; from < 50000; from += PAGE) {
         const { data, error } = await supabase.from('leads')
-          .select('id, lead_list_id, name, phone, email, website, city, address, house_number, contact_person, lead_source, status, locked_by, locked_at, assigned_to, next_contact_date, contact_attempts, created_at, updated_at, lat, lng, rechtsvorm, rechtsvorm_bron, opt_in_at, opt_in_bewijs, afgemeld_at, afgemeld_bron, mail_pauze_tot, appointment_at, appointment_type, overgenomen_van, overgenomen_op' + (zonderReeks ? '' : ', geen_gehoor_reeks'))
+          .select('id, lead_list_id, name, phone, email, website, city, address, house_number, contact_person, lead_source, status, locked_by, locked_at, assigned_to, next_contact_date, contact_attempts, created_at, updated_at, lat, lng, rechtsvorm, rechtsvorm_bron, opt_in_at, opt_in_bewijs, afgemeld_at, afgemeld_bron, mail_pauze_tot, appointment_at, appointment_type, overgenomen_van, overgenomen_op, klant_id' + (zonderReeks ? '' : ', geen_gehoor_reeks'))
           .in('lead_list_id', listIds)
           .is('deleted_at', null)
           .order('created_at', { ascending: true })
@@ -697,6 +697,10 @@ export default function LeadBoard() {
   const signalsFor = useCallback((lead) => {
     const out = []
     const bs = belstatusVan(lead)
+    // v162: gekoppeld aan een bestaande klant
+    if (lead.klant_id) {
+      out.push({ label: 'Bestaande klant', color: '#fff', bg: 'var(--success)' })
+    }
     // v145: lead van een gestopte collega, er was al contact
     if (lead.overgenomen_van) {
       out.push({ label: `Overgenomen van ${assignedNames[lead.overgenomen_van] || 'collega'}`, color: 'var(--info)', bg: 'var(--info-bg)' })

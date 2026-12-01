@@ -1418,3 +1418,27 @@ Twee-zijdig platform:
   Knop "Opslaan + nog een" houdt bron en toewijzing vast. cleanPhone() staat nu
   in src/utils/importUtils.js (gedeeld met ImportLeadsModal).
   REGEL: een nieuwe plek waar je 1 lead aanmaakt = NieuweLeadModal gebruiken.
+
+- **KLANTEN IN REACHCONNECT (v162, 2026-12-01, migratie toegepast):**
+  Aanleiding: Janssen Keukens was klant van ProSell (deal buiten ReachConnect)
+  maar stond nog open in "bellijst afspraken 1"; Omar belde hem.
+  1. `public.klanten` (naam, bedrijf, contact, telefoon, e-mail, website,
+     status onboarding|actief|recurring|gepauzeerd|voormalig, diensten, mrr,
+     campaign_id, bron notion|admin|beller, notion_url). RLS: ALLEEN admin.
+     Eerste vulling: 11 klanten uit Notion "Klanten (CRM)".
+  2. `leads.klant_id`. Trigger tr_leads_klant_koppelen (insert / wijziging van
+     naam, telefoon, e-mail, website) en de triggers op klanten koppelen
+     automatisch op telefoon (9 cijfers), e-mail, domein of genormaliseerde
+     bedrijfsnaam (`norm_bedrijf`: zonder bv/vof/nv/holding, & = en). Voormalige
+     klanten worden niet gekoppeld. Recruitment doet niet mee.
+  3. Wachtrij: claim_next_lead en WorkInterface.listLeads slaan klant_id over.
+     Bord: kolom Klant + chip "Bestaande klant". Bellers zien geen klantdetails.
+  4. Belscherm: KlantBlok (src/components/Klanten.jsx). Gekoppeld = rode
+     melding. Anders knop "Is al klant" -> RPC lead_is_klant (maakt klant met
+     bron 'beller', koppelt, melding type klant_gemeld naar admins).
+  5. Admin > Klanten (KlantenOverzicht): toevoegen, wijzigen, verwijderen
+     (2x klikken), filter "Gemeld door bellers".
+  REGEL: een deal die buiten ReachConnect gesloten wordt, komt dezelfde dag in
+  Admin > Klanten. klant_match is niet aanroepbaar door gebruikers.
+  Ook 01-12: Omar is geen admin meer maar manager van PROSELL + can_create_users.
+  Migratie: supabase/migrations/migration_v162_klanten.sql.

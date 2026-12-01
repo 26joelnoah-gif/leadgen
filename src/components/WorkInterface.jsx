@@ -15,6 +15,7 @@ import { getStatusDetails, RECRUITMENT_LABELS } from '../utils/statusUtils'
 import { OfferteBriefing } from './OfferteStatus'
 import { MailStatusBriefing } from './MailStatus'
 import OvergenomenBanner from './OvergenomenBanner' // v145
+import { KlantBlok } from './Klanten' // v162
 import { designVoor } from '../lib/design' // v148
 import BelHero from './belscherm/BelHero' // v149
 import DoelChip from './belscherm/DoelChip' // v150
@@ -217,6 +218,7 @@ export default function WorkInterface() {
         (isBackofficeMode ? l.status === 'bruto_deal' : !DONE_STATUSES.includes(l.status)) &&
         (!l.next_contact_date || new Date(l.next_contact_date) <= new Date()) &&
         (l.geen_gehoor_reeks || 0) < 5 && // v131: 5x geen gehoor = niet bereikbaar
+        !l.klant_id && // v162: bestaande klant, nooit in de wachtrij
         (!l.locked_by || l.locked_by === user?.id)
       )
     : []
@@ -1245,6 +1247,7 @@ export default function WorkInterface() {
                 </div>
               )}
               <OvergenomenBanner lead={currentLead} />
+              {!isBackofficeMode && <KlantBlok lead={currentLead} onGemeld={slaNietBelbaarOver} />}
               <OfferteBriefing leadId={currentLead.id} />
               <MailStatusBriefing leadId={currentLead.id} compact={!isMobile} />
             </div>

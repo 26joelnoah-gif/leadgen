@@ -52,6 +52,8 @@ export const BOARD_CLOSED_STATUSES = ['deal', 'bruto_deal', 'geaccepteerd', 'act
 // In welke kolom hoort deze lead? Een status die (nog) in geen enkele kolom
 // staat valt terug op Opvolgen, zodat er nooit een lead van het bord verdwijnt.
 export function boardColumnFor(lead, columns = SALES_BOARD_COLUMNS) {
+  // v162: gekoppeld aan een bestaande klant = kolom Klant, ongeacht de status
+  if (lead?.klant_id && columns.some(c => c.id === 'klant')) return 'klant'
   const col = columns.find(c => (c.match ? c.match(lead || {}) : c.statuses.includes(lead?.status)))
   return (col || columns.find(c => c.id === 'followup') || columns[0]).id
 }

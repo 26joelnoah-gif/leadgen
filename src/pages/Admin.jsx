@@ -12,7 +12,7 @@ import {
   Plus, Users, Settings, UserPlus, Phone, PhoneOff, Mail,
   UserCheck, Shield, Activity, Download, Play, Zap, Upload,
   X, CheckCircle, AlertTriangle, Bell, Megaphone, Target,
-  DollarSign, Calendar, List, ChevronRight, Layers, Trash2, Search, KeyRound, Tag, Wrench, Link2, Newspaper, Pencil, UserCog
+  DollarSign, Calendar, List, ChevronRight, Layers, Trash2, Search, KeyRound, Tag, Wrench, Link2, Newspaper, Pencil, UserCog, Building2
 } from 'lucide-react'
 import { STATUS_MAP } from '../utils/statusUtils'
 import { exportToCSV } from '../utils/exportUtils'
@@ -37,6 +37,7 @@ import NewProjectWizard from '../components/NewProjectWizard'
 import PayoutSettings from '../components/PayoutSettings'
 import { ComplianceOverzicht } from '../components/Compliance'
 import PersoneelOverzicht from '../components/PersoneelOverzicht' // v155
+import { KlantenOverzicht } from '../components/Klanten' // v162
 import ImportLeadsModal from '../components/ImportLeadsModal'
 import NieuweLeadModal from '../components/NieuweLeadModal' // v161
 import LeadManagement from './LeadManagement' // IMPORT THE MANAGEMENT COMPONENT
@@ -641,6 +642,7 @@ export default function Admin() {
            {[
              { id: 'data', label: 'Projecten & Leads', Icon: Layers },
              { id: 'medewerkers', label: 'Team', Icon: Users },
+             { id: 'klanten', label: 'Klanten', Icon: Building2 },
              { id: 'personeel', label: 'Personeel', Icon: UserCheck },
              { id: 'verdiensten', label: 'Uitbetaling', Icon: DollarSign },
              { id: 'nieuws', label: 'Nieuws', Icon: Newspaper },
@@ -1319,6 +1321,13 @@ export default function Admin() {
         {activeTab === 'compliance' && (
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
             <ComplianceOverzicht />
+          </motion.div>
+        )}
+
+        {/* v162: klanten (alleen admin), gekoppeld aan leads zodat bellers ze niet meer bellen */}
+        {activeTab === 'klanten' && (
+          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
+            <KlantenOverzicht />
           </motion.div>
         )}
 
