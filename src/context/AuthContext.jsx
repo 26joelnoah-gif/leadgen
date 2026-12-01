@@ -1,4 +1,4 @@
-import { applyDesign, designVoor, applySkin, skinVoor, leesGlas } from '../lib/design' // v105, v148, v163
+import { applyDesign, designVoor, applySkin, skinVoor, glasVoor } from '../lib/design' // v105, v148, v163, v164
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 
@@ -235,7 +235,7 @@ export function AuthProvider({ children }) {
   // profiel (uitgelogd) = altijd het huidige design v1.
   useEffect(() => {
     applyDesign(designVoor(profile)) // v148: v2 voor iedereen
-    applySkin(skinVoor(profile), leesGlas()) // v163: laag Glas, voorlopig alleen admin
+    applySkin(skinVoor(profile), glasVoor(profile)) // v164: Glas dicht voor iedereen, admin kan wisselen
   }, [profile?.ui_design, profile?.role])
 
   // v94: rol-switcher helpers

@@ -1468,3 +1468,13 @@ Twee-zijdig platform:
   Volgende stap: keuze per gebruiker/organisatie in de database (Thema +
   Glas dicht/helder + "Geldt voor: alleen mij / hele organisatie"), dan Glas
   voor iedereen. REGEL: nieuwe opmaak voor Glas alleen in skin-glas.css.
+
+- **GLAS VOOR IEDEREEN (v164, 2026-12-01, geen migratie):** Glas dicht is nu
+  de standaard voor alle gebruikers (ook op de inlogpagina). src/lib/design.js:
+  leesSkin() geeft 'glas' tenzij localStorage 'reachconnect-skin' = 'uit';
+  skinVoor(profile) = admin volgt zijn eigen keuze, iedereen anders 'glas';
+  nieuwe glasVoor(profile) = admin volgt 'reachconnect-glas', iedereen anders
+  'dicht'. De Layers-knop in de kopbalk blijft alleen voor de admin (alleen
+  voor zichzelf, deze browser): dicht -> helder -> uit (uit = 'uit' opslaan).
+  index.html zet Glas vooraf, behalve bij 'uit' of design v1. Nog niet: keuze
+  per gebruiker/organisatie in de database.

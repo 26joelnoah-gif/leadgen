@@ -364,17 +364,17 @@ export default function Header({ onOpenSettings }) {
             </button>
           )}
 
-          {/* v163: laag Glas testen (alleen admin, alleen deze browser): uit -> dicht -> helder */}
+          {/* v164: Glas staat voor iedereen aan; admin wisselt voor zichzelf (deze browser): dicht -> helder -> uit */}
           {isRealAdmin && profile?.ui_design !== 'v1' && (
             <button
               onClick={() => {
                 const stand = volgendeSkin()
                 setSkinStand(stand)
-                designToast(stand === 'uit' ? 'Glas staat uit' : stand === 'dicht' ? 'Glas dicht staat aan (alleen voor jou)' : 'Glas helder staat aan (alleen voor jou)', 'success')
+                designToast(stand === 'uit' ? 'Glas staat uit (alleen voor jou)' : stand === 'dicht' ? 'Glas dicht staat aan (zoals iedereen)' : 'Glas helder staat aan (alleen voor jou)', 'success')
               }}
               className="btn btn-sm btn-outline"
               style={{ padding: '8px', minWidth: 'auto', ...(skinStand !== 'uit' ? { color: 'var(--accent)', borderColor: 'var(--accent)' } : {}) }}
-              title={skinStand === 'uit' ? 'Glas testen (alleen voor jou). Klik voor Glas dicht.' : skinStand === 'dicht' ? 'Glas dicht staat aan. Klik voor Glas helder.' : 'Glas helder staat aan. Klik om Glas uit te zetten.'}
+              title={skinStand === 'uit' ? 'Glas staat uit (alleen voor jou). Klik voor Glas dicht.' : skinStand === 'dicht' ? 'Glas dicht (standaard voor iedereen). Klik voor Glas helder.' : 'Glas helder (alleen voor jou). Klik om Glas uit te zetten.'}
               aria-label="Glas-stijl wisselen"
             >
               <Layers size={16} />

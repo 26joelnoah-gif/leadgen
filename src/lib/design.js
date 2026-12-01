@@ -31,23 +31,30 @@ export function applyDesign(value) {
   return v
 }
 
-// v163: laag "Glas" boven v2 (src/styles/skin-glas.css). Voorlopig ALLEEN voor
-// de admin en alleen in deze browser (localStorage), zodat Noah het eerst zelf
-// test. <html data-skin="glas" data-glas="dicht|helder">.
-// Later (stap 2): keuze per gebruiker/organisatie in de database.
+// v163: laag "Glas" boven v2 (src/styles/skin-glas.css).
+// <html data-skin="glas" data-glas="dicht|helder">.
+// v164: Glas dicht is de standaard voor IEDEREEN. Alleen een admin kan hem
+// voor zichzelf (deze browser) op helder of uit zetten; 'uit' staat dan als
+// 'uit' in localStorage. Later: keuze per gebruiker/organisatie in de database.
 const SKIN_KEY = 'reachconnect-skin'
 const GLAS_KEY = 'reachconnect-glas'
 
 export function leesSkin() {
-  try { return localStorage.getItem(SKIN_KEY) === 'glas' ? 'glas' : '' } catch { return '' }
+  try { return localStorage.getItem(SKIN_KEY) === 'uit' ? '' : 'glas' } catch { return 'glas' }
 }
 
 export function leesGlas() {
   try { return localStorage.getItem(GLAS_KEY) === 'helder' ? 'helder' : 'dicht' } catch { return 'dicht' }
 }
 
+// v164: iedereen Glas; alleen een admin kan hem voor zichzelf uitzetten
 export function skinVoor(profile) {
-  return profile?.role === 'admin' && leesSkin() === 'glas' ? 'glas' : ''
+  return profile?.role === 'admin' ? leesSkin() : 'glas'
+}
+
+// v164: helder is alleen voor een admin; de rest krijgt altijd dicht
+export function glasVoor(profile) {
+  return profile?.role === 'admin' ? leesGlas() : 'dicht'
 }
 
 export function applySkin(skin, glas) {
@@ -68,7 +75,7 @@ export function volgendeSkin() {
   const nu = leesSkin() === 'glas' ? leesGlas() : 'uit'
   const volgende = nu === 'uit' ? 'dicht' : nu === 'dicht' ? 'helder' : 'uit'
   try {
-    if (volgende === 'uit') { localStorage.removeItem(SKIN_KEY); localStorage.removeItem(GLAS_KEY) }
+    if (volgende === 'uit') { localStorage.setItem(SKIN_KEY, 'uit'); localStorage.removeItem(GLAS_KEY) }
     else { localStorage.setItem(SKIN_KEY, 'glas'); localStorage.setItem(GLAS_KEY, volgende) }
   } catch { /* privemodus */ }
   applySkin(volgende === 'uit' ? '' : 'glas', volgende)
