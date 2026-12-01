@@ -1478,3 +1478,28 @@ Twee-zijdig platform:
   voor zichzelf, deze browser): dicht -> helder -> uit (uit = 'uit' opslaan).
   index.html zet Glas vooraf, behalve bij 'uit' of design v1. Nog niet: keuze
   per gebruiker/organisatie in de database.
+
+- **AGENDA: HELE DAG IN BEELD, KLIKKEN = INPLANNEN, AGENDA'S OVER ELKAAR
+  (v165, 2026-12-01, geen migratie):**
+  1. Proporties: de grid toont standaard 08:00-19:00 en rekt mee als er iets
+     buiten valt. De hoogte per uur rekent zich uit naar de vrije ruimte op het
+     scherm (min 26, max 72 px per uur; daaronder scrollt hij). Alle tijd-
+     wiskunde (slepen, klikken, nu-lijn) gaat via pxPerMin en gridStartMin, niet
+     meer via vaste constanten. Kopregels zijn compacter; Google Agenda-koppeling
+     staat nu ONDER de agenda. Korte afspraken tonen 1 regel ("09:30 Naam").
+  2. Klik op een lege tijd: admin/manager krijgt een keuze "Afspraak inplannen"
+     of "Tijd blokkeren" (met wie er op dat moment vrij is). Anderen blokkeren
+     direct, zoals voorheen. Knop "Afspraak" in de kopbalk doet hetzelfde.
+     Popup src/components/agenda/AfspraakInplannenModal.jsx: lead zoeken (alleen
+     projecten met appointment_scheduling_enabled, RLS bepaalt wat je ziet),
+     accountmanager, soort, datum/tijd, contactpersoon, straat + plaats (niet bij
+     videocall), sentiment. Zelfde velden als belscherm (v97/v124/v152):
+     status afspraak_gemaakt, assigned_to = AM, appointment_by = wie inplant,
+     conflictcheck via findAppointmentConflict, regel in activities. Geen call_log.
+  3. Over elkaar (alleen admin/manager, niet in werkmodus accountmanager):
+     chips per persoon (kleur uit src/lib/agendaKleuren.js) om agenda's aan/uit
+     te zetten, plus "Iedereen" / "Niemand". In deze modus haalt de pagina alle
+     afspraken + blokkades op en filtert in de browser; een afspraak krijgt de
+     kleur van de persoon, een blokkade een gekleurde linkerrand. Groene banden
+     = vrije tijd binnen WERKTIJDEN (ma-vr 09-18, niet in het verleden), keuze
+     "Iedereen vrij" / "Iemand vrij" / "Geen".

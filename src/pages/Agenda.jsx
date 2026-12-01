@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import {
   ChevronLeft, ChevronRight,
   Lock, Trash2, User,
-  RefreshCw, Filter, List, Grid, CalendarDays
+  RefreshCw, Filter, List, Grid, CalendarDays, CalendarPlus, Users
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
@@ -11,11 +11,13 @@ import Header from '../components/Header'
 import LoadingSpinner from '../components/LoadingSpinner'
 import BlockTimeModal from '../components/BlockTimeModal'
 import LeadDetailModal from '../components/LeadDetailModal'
-import { appointmentMinutes, appointmentLabel } from '../lib/appointmentConfig'
+import { appointmentMinutes, appointmentLabel, WERKTIJDEN } from '../lib/appointmentConfig'
 import AppointmentModal from '../components/AppointmentModal'
 import { findAppointmentConflict, outcomeInfo, sentimentInfo, leadAddressText, navigationUrl } from '../lib/appointments'
 import PersonSelect from '../components/PersonSelect' // v102
 import GoogleAgendaKoppeling from '../components/GoogleAgendaKoppeling' // v114
+import AfspraakInplannenModal from '../components/agenda/AfspraakInplannenModal' // v165
+import { kleurVoor } from '../lib/agendaKleuren' // v165
 
 function startOfWeek(date) {
   const d = new Date(date)
@@ -45,16 +47,14 @@ function formatDateNl(d) {
 }
 
 // Google Calendar-achtige weekgrid: uren op de y-as, dagen op de x-as.
-// 1 minuut = 1 pixel (HOUR_PX = 60), dat houdt de tijd-wiskunde simpel.
-const GRID_START_HOUR = 7
-const GRID_END_HOUR = 21 // exclusief - laatste getekende lijn
-const HOUR_PX = 60
-const GRID_START_MIN = GRID_START_HOUR * 60
-const GRID_END_MIN = GRID_END_HOUR * 60
-const GRID_TOTAL_MIN = GRID_END_MIN - GRID_START_MIN
-const GRID_HEIGHT = GRID_TOTAL_MIN * (HOUR_PX / 60)
+// v165: de hele dag past in 1 scherm. Standaard 08:00-19:00; ligt er iets
+// buiten, dan rekt het bereik mee. De hoogte per uur rekent zich uit naar de
+// ruimte op het scherm (minimaal MIN_UUR_PX, daarna scrollt de grid).
+const STD_START_UUR = 8
+const STD_EIND_UUR = 19 // exclusief - laatste getekende lijn
+const MIN_UUR_PX = 26
+const MAX_UUR_PX = 72
 const SNAP_MIN = 15
-const HOURS_DISPLAY = Array.from({ length: GRID_END_HOUR - GRID_START_HOUR }, (_, i) => GRID_START_HOUR + i)
 
 function minutesSinceMidnight(d) {
   return d.getHours() * 60 + d.getMinutes()
@@ -120,11 +120,22 @@ export default function Agenda() {
   const [apptLead, setApptLead] = useState(null)
   // Project-conventie: geen window.confirm, klik nogmaals om te bevestigen (zelfde patroon als Admin > Prullenbak)
   const [confirmDeleteId, setConfirmDeleteId] = useState(null)
+  // v165: afspraak inplannen door op een tijd te klikken (admin/manager)
+  const [klikKeuze, setKlikKeuze] = useState(null) // { x, y, date, amId }
+  const [planDatum, setPlanDatum] = useState(null)
+  const [planAmId, setPlanAmId] = useState(null)
+  // v165: meerdere agenda's over elkaar (admin/manager). null = nog niet gezet = iedereen
+  const [zichtbaar, setZichtbaar] = useState(null)
+  const [vrijModus, setVrijModus] = useState('iedereen') // 'uit' | 'iedereen' | 'iemand'
+  const [uurPx, setUurPx] = useState(40)
+  const scrollRef = useRef(null)
 
   const isRealAdmin = profile?.role === 'admin'
   const isAm = profile?.role === 'accountmanager' || effectiveRole === 'accountmanager'
   // v97: alleen admin en manager mogen afspraken verplaatsen of verwijderen
   const canManage = profile?.role === 'admin' || profile?.role === 'manager'
+  // v165: over elkaar leggen kan alleen admin/manager, niet in werkmodus accountmanager
+  const overlay = canManage && !isAm
 
   // Klok voor de rode "nu"-lijn, elke minuut bijgewerkt
   useEffect(() => {
@@ -193,7 +204,7 @@ export default function Agenda() {
         .lte('appointment_at', rangeEnd)
         .is('deleted_at', null)
 
-      if (selectedAmId !== 'all') {
+      if (!overlay && selectedAmId !== 'all') {
         leadsQuery = leadsQuery.eq('assigned_to', selectedAmId)
       }
 
@@ -207,7 +218,7 @@ export default function Agenda() {
         .gte('start_at', rangeStart)
         .lte('start_at', rangeEnd)
 
-      if (selectedAmId !== 'all') {
+      if (!overlay && selectedAmId !== 'all') {
         blocksQuery = blocksQuery.eq('user_id', selectedAmId)
       }
 
@@ -222,7 +233,7 @@ export default function Agenda() {
     } finally {
       setLoading(false)
     }
-  }, [currentWeekStart, selectedAmId, toast])
+  }, [currentWeekStart, selectedAmId, toast, overlay])
 
   useEffect(() => {
     fetchAccountmanagers()
@@ -264,13 +275,29 @@ export default function Agenda() {
     }
   }
 
+  // v165: welke agenda's staan aan (alleen in overlay-modus)
+  const isZichtbaar = useCallback((personId) => {
+    if (!overlay || zichtbaar === null) return true
+    return zichtbaar.has(personId)
+  }, [overlay, zichtbaar])
+  const zichtbareAppointments = useMemo(() => appointments.filter(l => isZichtbaar(l.assigned_to)), [appointments, isZichtbaar])
+  const zichtbareBlocks = useMemo(() => blockedSlots.filter(b => isZichtbaar(b.user_id)), [blockedSlots, isZichtbaar])
+  const kleurVanPersoon = useMemo(() => {
+    const m = {}
+    accountmanagers.forEach((am, i) => { m[am.id] = kleurVoor(i) })
+    return m
+  }, [accountmanagers])
+  const zichtbareMensen = useMemo(() => (
+    accountmanagers.filter(am => (overlay ? isZichtbaar(am.id) : (selectedAmId === 'all' || am.id === selectedAmId)))
+  ), [accountmanagers, overlay, isZichtbaar, selectedAmId])
+
   // Items per dag indelen (voor de weekgrid, met start/eind in minuten)
   const itemsByDay = useMemo(() => {
     const map = weekDays.map(() => [])
     weekDays.forEach((day, dayIdx) => {
       const dayStr = day.toDateString()
 
-      appointments.forEach(l => {
+      zichtbareAppointments.forEach(l => {
         if (!l.appointment_at) return
         const at = new Date(l.appointment_at)
         if (at.toDateString() !== dayStr) return
@@ -286,7 +313,7 @@ export default function Agenda() {
         })
       })
 
-      blockedSlots.forEach(b => {
+      zichtbareBlocks.forEach(b => {
         if (!b.start_at) return
         const at = new Date(b.start_at)
         if (at.toDateString() !== dayStr) return
@@ -304,7 +331,92 @@ export default function Agenda() {
       })
     })
     return map.map(layoutDayItems)
-  }, [weekDays, appointments, blockedSlots])
+  }, [weekDays, zichtbareAppointments, zichtbareBlocks])
+
+  // v165: bereik van de grid (standaard 08-19, rekt mee met wat er staat)
+  const { gridStartMin, gridEndMin } = useMemo(() => {
+    let startUur = STD_START_UUR
+    let eindUur = STD_EIND_UUR
+    itemsByDay.forEach(items => items.forEach(it => {
+      startUur = Math.min(startUur, Math.floor(it.startMin / 60))
+      eindUur = Math.max(eindUur, Math.ceil(Math.min(it.endMin, 24 * 60) / 60))
+    }))
+    return { gridStartMin: Math.max(0, startUur) * 60, gridEndMin: Math.min(24, eindUur) * 60 }
+  }, [itemsByDay])
+  const gridTotalMin = gridEndMin - gridStartMin
+  const pxPerMin = uurPx / 60
+  const gridHeight = gridTotalMin * pxPerMin
+  const urenLijst = useMemo(() => Array.from({ length: gridTotalMin / 60 }, (_, i) => gridStartMin / 60 + i), [gridStartMin, gridTotalMin])
+
+  // v165: hoogte per uur = vrije ruimte op het scherm / aantal uren
+  useEffect(() => {
+    function meet() {
+      const el = scrollRef.current
+      if (!el) return
+      const top = el.getBoundingClientRect().top
+      const ruimte = window.innerHeight - top - 16
+      const uren = gridTotalMin / 60
+      setUurPx(clamp(Math.floor(ruimte / uren), MIN_UUR_PX, MAX_UUR_PX))
+    }
+    meet()
+    window.addEventListener('resize', meet)
+    return () => window.removeEventListener('resize', meet)
+  }, [gridTotalMin, loading, viewMode, overlay])
+
+  // v165: bezette tijd per persoon (afspraken + blokkades), voor de vrije-tijdbanden
+  const bezetPerDag = useMemo(() => weekDays.map(day => {
+    const dayStr = day.toDateString()
+    const m = {}
+    const voeg = (id, s, e) => { (m[id] ||= []).push([s, e]) }
+    zichtbareAppointments.forEach(l => {
+      if (!l.appointment_at) return
+      const at = new Date(l.appointment_at)
+      if (at.toDateString() !== dayStr) return
+      const s = minutesSinceMidnight(at)
+      voeg(l.assigned_to, s, s + appointmentMinutes(l))
+    })
+    zichtbareBlocks.forEach(b => {
+      const at = new Date(b.start_at)
+      if (at.toDateString() !== dayStr) return
+      const s = minutesSinceMidnight(at)
+      voeg(b.user_id, s, s + Math.max(15, (new Date(b.end_at) - at) / 60000))
+    })
+    return m
+  }), [weekDays, zichtbareAppointments, zichtbareBlocks])
+
+  const vrijeMensenOp = useCallback((dayIdx, startMin, eindMin) => {
+    const bezet = bezetPerDag[dayIdx] || {}
+    return zichtbareMensen.filter(p => !(bezet[p.id] || []).some(([s, e]) => s < eindMin && e > startMin))
+  }, [bezetPerDag, zichtbareMensen])
+
+  const vrijeBanden = useMemo(() => {
+    if (!overlay || vrijModus === 'uit' || zichtbareMensen.length === 0) return weekDays.map(() => [])
+    const nuMs = now.getTime()
+    return weekDays.map((day, dayIdx) => {
+      if (!WERKTIJDEN.dagen.includes(day.getDay())) return []
+      const banden = []
+      let open = null
+      for (let t = WERKTIJDEN.startMin; t < WERKTIJDEN.eindMin; t += SNAP_MIN) {
+        const slot = new Date(day); slot.setHours(0, t, 0, 0)
+        const vrij = vrijeMensenOp(dayIdx, t, t + SNAP_MIN).length
+        const ok = slot.getTime() + SNAP_MIN * 60000 > nuMs &&
+          (vrijModus === 'iedereen' ? vrij === zichtbareMensen.length : vrij >= 1)
+        if (ok && !open) open = { s: t, e: t + SNAP_MIN }
+        else if (ok && open) open.e = t + SNAP_MIN
+        else if (!ok && open) { banden.push(open); open = null }
+      }
+      if (open) banden.push(open)
+      return banden
+    })
+  }, [overlay, vrijModus, zichtbareMensen, weekDays, vrijeMensenOp, now])
+
+  function toggleZichtbaar(id) {
+    setZichtbaar(prev => {
+      const basis = prev === null ? new Set(accountmanagers.map(a => a.id)) : new Set(prev)
+      if (basis.has(id)) basis.delete(id); else basis.add(id)
+      return basis
+    })
+  }
 
   // Simpele lijst per dag (voor de lijstweergave, ongewijzigd)
   function getItemsForDay(date) {
@@ -361,7 +473,7 @@ export default function Agenda() {
       startDayIdx: dayIdx,
       pointerStartX: e.clientX,
       pointerStartY: e.clientY,
-      grabOffsetMin: (e.clientY - gridRect.top) - (item.startMin - GRID_START_MIN),
+      grabOffsetMin: (e.clientY - gridRect.top) / pxPerMin - (item.startMin - gridStartMin),
       moved: false,
       gridRect
     }
@@ -377,9 +489,9 @@ export default function Agenda() {
 
       const colWidth = ds.gridRect.width / 7
       const dayIdxNew = clamp(Math.floor((ev.clientX - ds.gridRect.left) / colWidth), 0, 6)
-      const rawMin = ((ev.clientY - ds.gridRect.top) - ds.grabOffsetMin)
-      const snapped = clamp(Math.round(rawMin / SNAP_MIN) * SNAP_MIN, 0, GRID_TOTAL_MIN - SNAP_MIN)
-      setDragPreview({ itemId: ds.item.id, dayIdx: dayIdxNew, startMin: GRID_START_MIN + snapped })
+      const rawMin = ((ev.clientY - ds.gridRect.top) / pxPerMin - ds.grabOffsetMin)
+      const snapped = clamp(Math.round(rawMin / SNAP_MIN) * SNAP_MIN, 0, gridTotalMin - SNAP_MIN)
+      setDragPreview({ itemId: ds.item.id, dayIdx: dayIdxNew, startMin: gridStartMin + snapped })
     }
 
     const handleUp = async (ev) => {
@@ -398,9 +510,9 @@ export default function Agenda() {
 
       const colWidth = ds.gridRect.width / 7
       const dayIdxNew = clamp(Math.floor((ev.clientX - ds.gridRect.left) / colWidth), 0, 6)
-      const rawMin = ((ev.clientY - ds.gridRect.top) - ds.grabOffsetMin)
-      const snapped = clamp(Math.round(rawMin / SNAP_MIN) * SNAP_MIN, 0, GRID_TOTAL_MIN - SNAP_MIN)
-      const newStartMin = GRID_START_MIN + snapped
+      const rawMin = ((ev.clientY - ds.gridRect.top) / pxPerMin - ds.grabOffsetMin)
+      const snapped = clamp(Math.round(rawMin / SNAP_MIN) * SNAP_MIN, 0, gridTotalMin - SNAP_MIN)
+      const newStartMin = gridStartMin + snapped
 
       const newDate = addDays(currentWeekStart, dayIdxNew)
       newDate.setHours(0, newStartMin, 0, 0)
@@ -446,45 +558,53 @@ export default function Agenda() {
 
     window.addEventListener('mousemove', handleMove)
     window.addEventListener('mouseup', handleUp)
-  }, [currentWeekStart, toast, fetchData, canManage])
+  }, [currentWeekStart, toast, fetchData, canManage, pxPerMin, gridStartMin, gridTotalMin])
 
-  // Klikken op een leeg stuk van de grid -> snel een blokkade aanmaken op
-  // dat exacte moment (net als in Google Calendar).
+  // Klikken op een leeg stuk van de grid. v165: admin/manager kiest dan
+  // tussen afspraak inplannen en tijd blokkeren; anderen blokkeren direct.
   function handleGridClick(e, dayIdx) {
     if (dragStateRef.current?.moved) return // was een sleep, geen klik
     const gridEl = gridBodyRef.current
     if (!gridEl) return
     const gridRect = gridEl.getBoundingClientRect()
-    const rawMin = e.clientY - gridRect.top
-    const snapped = clamp(Math.round(rawMin / SNAP_MIN) * SNAP_MIN, 0, GRID_TOTAL_MIN - SNAP_MIN)
+    const rawMin = (e.clientY - gridRect.top) / pxPerMin
+    const snapped = clamp(Math.floor(rawMin / SNAP_MIN) * SNAP_MIN, 0, gridTotalMin - SNAP_MIN)
+    const startMin = gridStartMin + snapped
     const clickDate = addDays(currentWeekStart, dayIdx)
-    clickDate.setHours(0, GRID_START_MIN + snapped, 0, 0)
-    setBlockModalDate(clickDate)
-    setShowBlockModal(true)
+    clickDate.setHours(0, startMin, 0, 0)
+    if (!canManage) {
+      setBlockModalDate(clickDate)
+      setShowBlockModal(true)
+      return
+    }
+    // Voorstel accountmanager: wie op dat moment vrij is (eerste in de lijst)
+    const vrij = vrijeMensenOp(dayIdx, startMin, startMin + 60)
+    const amId = vrij[0]?.id || zichtbareMensen[0]?.id || null
+    setKlikKeuze({ x: e.clientX, y: e.clientY, date: clickDate, amId, vrij: vrij.map(p => p.full_name) })
   }
 
   const nowMin = minutesSinceMidnight(now)
-  const showNowLine = nowMin >= GRID_START_MIN && nowMin <= GRID_END_MIN
-  const nowLineTop = (nowMin - GRID_START_MIN) * (HOUR_PX / 60)
+  const showNowLine = nowMin >= gridStartMin && nowMin <= gridEndMin
+  const nowLineTop = (nowMin - gridStartMin) * pxPerMin
 
   return (
     <>
       <Header />
       <main className="container pb-12" style={{ maxWidth: '1440px' }}>
         {/* Header & Titel */}
-        <div className="flex justify-between items-center mb-6 pt-4" style={{ flexWrap: 'wrap', gap: '16px' }}>
+        <div className="flex justify-between items-center mb-3 pt-3" style={{ flexWrap: 'wrap', gap: '12px' }}>
           <div>
             <h1 className="page-title flex items-center gap-2" style={{ margin: 0 }}>
               <CalendarDays size={26} className="text-primary" /> Agenda &amp; Afspraken
             </h1>
             <p className="page-subtitle text-xs" style={{ margin: '4px 0 0' }}>
-              Klik op een afspraak voor adres, navigatie en afboeken.{canManage ? ' Sleep een afspraak naar een ander moment om hem te verzetten.' : ''} Een shoot duurt 2,5 uur, een bezoek 1 uur.
+              Klik op een afspraak om hem te openen.{canManage ? ' Klik op een lege tijd om een afspraak in te plannen. Sleep om te verzetten.' : ' Klik op een lege tijd om die te blokkeren.'}
             </p>
           </div>
 
           <div className="flex gap-2 items-center" style={{ flexWrap: 'wrap' }}>
             {/* Accountmanager filter */}
-            {(isRealAdmin || accountmanagers.length > 1) && (
+            {!overlay && (isRealAdmin || accountmanagers.length > 1) && (
               <div className="flex items-center gap-2 bg-elevated px-3 py-1.5 rounded-lg border border-border">
                 <Filter size={14} className="text-muted" />
                 <span className="text-xs text-muted font-bold uppercase">AM:</span>
@@ -521,6 +641,23 @@ export default function Agenda() {
               </button>
             </div>
 
+            {/* v165: nieuwe afspraak (admin/manager) */}
+            {canManage && (
+              <button
+                type="button"
+                onClick={() => {
+                  const d = new Date()
+                  d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15, 0, 0)
+                  setPlanAmId(zichtbareMensen.length === 1 ? zichtbareMensen[0].id : null)
+                  setPlanDatum(d)
+                }}
+                className="btn btn-primary btn-sm"
+                style={{ fontWeight: 800, padding: '7px 14px' }}
+              >
+                <CalendarPlus size={15} /> Afspraak
+              </button>
+            )}
+
             {/* Tijd blokkeren knop */}
             <button
               type="button"
@@ -548,11 +685,9 @@ export default function Agenda() {
           </div>
         </div>
 
-        {/* v114: Google Agenda koppelen (persoonlijk, per medewerker) */}
-        <GoogleAgendaKoppeling onVeranderd={fetchData} />
 
         {/* Weeknavigatie balk */}
-        <div className="glass-panel p-3 mb-6 flex justify-between items-center border border-border" style={{ flexWrap: 'wrap', gap: '12px' }}>
+        <div className="glass-panel p-2 mb-3 flex justify-between items-center border border-border" style={{ flexWrap: 'wrap', gap: '10px' }}>
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -587,14 +722,48 @@ export default function Agenda() {
           <div className="flex gap-4 text-xs font-semibold">
             <span className="flex items-center gap-1.5 text-primary">
               <span style={{ width: 10, height: 10, borderRadius: '50%', background: 'var(--primary)' }} />
-              {appointments.length} {appointments.length === 1 ? 'afspraak' : 'afspraken'}
+              {zichtbareAppointments.length} {zichtbareAppointments.length === 1 ? 'afspraak' : 'afspraken'}
             </span>
             <span className="flex items-center gap-1.5 text-warning">
               <span style={{ width: 10, height: 10, borderRadius: '50%', background: 'var(--warning)' }} />
-              {blockedSlots.length} {blockedSlots.length === 1 ? 'blokkade' : 'blokkades'}
+              {zichtbareBlocks.length} {zichtbareBlocks.length === 1 ? 'blokkade' : 'blokkades'}
             </span>
           </div>
         </div>
+
+        {/* v165: agenda's over elkaar leggen (admin/manager) */}
+        {overlay && viewMode === 'week' && accountmanagers.length > 0 && (
+          <div className="flex items-center mb-3" style={{ flexWrap: 'wrap', gap: 6 }}>
+            <span className="text-xs text-muted font-bold flex items-center gap-1" style={{ marginRight: 4 }}><Users size={14} /> Agenda's:</span>
+            {accountmanagers.map(am => {
+              const aan = isZichtbaar(am.id)
+              const kleur = kleurVanPersoon[am.id]
+              return (
+                <button key={am.id} type="button" onClick={() => toggleZichtbaar(am.id)}
+                  title={aan ? 'Klik om te verbergen' : 'Klik om te tonen'}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 6, padding: '4px 10px', borderRadius: 999, fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer',
+                    border: `1px solid ${aan ? kleur : 'var(--border)'}`, background: aan ? `color-mix(in srgb, ${kleur} 14%, transparent)` : 'transparent',
+                    color: aan ? 'var(--text-primary)' : 'var(--text-muted)'
+                  }}>
+                  <span style={{ width: 9, height: 9, borderRadius: '50%', background: aan ? kleur : 'transparent', border: `2px solid ${kleur}` }} />
+                  {am.full_name || am.email}
+                </button>
+              )
+            })}
+            <button type="button" className="btn btn-ghost btn-sm" style={{ fontSize: '0.72rem', padding: '3px 8px' }}
+              onClick={() => setZichtbaar(null)}>Iedereen</button>
+            <button type="button" className="btn btn-ghost btn-sm" style={{ fontSize: '0.72rem', padding: '3px 8px' }}
+              onClick={() => setZichtbaar(new Set())}>Niemand</button>
+            <div className="flex bg-elevated rounded-lg p-0.5 border border-border" style={{ marginLeft: 'auto' }} title="Groen = vrije tijd binnen werktijden">
+              {[['iedereen', 'Iedereen vrij'], ['iemand', 'Iemand vrij'], ['uit', 'Geen']].map(([k, lbl]) => (
+                <button key={k} type="button" onClick={() => setVrijModus(k)}
+                  className={`btn btn-sm ${vrijModus === k ? 'btn-primary' : 'btn-ghost'}`}
+                  style={{ padding: '3px 9px', fontSize: '0.72rem', borderRadius: 6 }}>{lbl}</button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {loading ? (
           <div className="p-12 text-center">
@@ -634,15 +803,15 @@ export default function Agenda() {
             </div>
 
             {/* Scrollbare tijdgrid */}
-            <div style={{ maxHeight: '72vh', overflowY: 'auto' }}>
+            <div ref={scrollRef} style={{ maxHeight: `calc(100vh - 120px)`, overflowY: 'auto' }}>
               <div style={{ display: 'grid', gridTemplateColumns: '56px repeat(7, 1fr)', position: 'relative' }}>
                 {/* Uur-labels kolom */}
-                <div style={{ position: 'relative', height: GRID_HEIGHT }}>
-                  {HOURS_DISPLAY.map(h => (
+                <div style={{ position: 'relative', height: gridHeight }}>
+                  {urenLijst.map(h => (
                     <div
                       key={h}
                       style={{
-                        position: 'absolute', top: (h - GRID_START_HOUR) * HOUR_PX - 7, right: 8,
+                        position: 'absolute', top: Math.max(0, (h * 60 - gridStartMin) * pxPerMin - 7), right: 8,
                         fontSize: '0.68rem', color: 'var(--text-muted)', fontWeight: 600
                       }}
                     >
@@ -656,15 +825,15 @@ export default function Agenda() {
                   ref={gridBodyRef}
                   style={{
                     gridColumn: '2 / span 7', display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)',
-                    position: 'relative', height: GRID_HEIGHT
+                    position: 'relative', height: gridHeight
                   }}
                 >
                   {/* Urenlijnen (horizontaal, over alle dagen heen) */}
-                  {HOURS_DISPLAY.map(h => (
+                  {urenLijst.map(h => (
                     <div
                       key={h}
                       style={{
-                        position: 'absolute', left: 0, right: 0, top: (h - GRID_START_HOUR) * HOUR_PX,
+                        position: 'absolute', left: 0, right: 0, top: (h * 60 - gridStartMin) * pxPerMin,
                         borderTop: '1px solid var(--border)', opacity: 0.6
                       }}
                     />
@@ -686,15 +855,24 @@ export default function Agenda() {
                         position: 'relative', borderLeft: '1px solid var(--border)', cursor: 'copy',
                         background: day.toDateString() === new Date().toDateString() ? 'rgba(59, 130, 246, 0.04)' : 'transparent'
                       }}
-                      title="Klik om een tijdvak te blokkeren op dit moment"
+                      title={canManage ? 'Klik om een afspraak in te plannen of tijd te blokkeren' : 'Klik om een tijdvak te blokkeren op dit moment'}
                     >
+                      {/* v165: banden met vrije tijd (iedereen / minstens 1 vrij) */}
+                      {vrijeBanden[dayIdx].map(b => (
+                        <div key={`v-${b.s}`} style={{
+                          position: 'absolute', left: 1, right: 1, top: (b.s - gridStartMin) * pxPerMin, height: (b.e - b.s) * pxPerMin,
+                          background: 'color-mix(in srgb, var(--success, #10B981) 13%, transparent)',
+                          borderLeft: '3px solid color-mix(in srgb, var(--success, #10B981) 60%, transparent)',
+                          pointerEvents: 'none', zIndex: 0
+                        }} />
+                      ))}
                       {itemsByDay[dayIdx].map(item => {
                         const isDragPreviewSource = dragPreview?.itemId === item.id
                         const displayDayIdx = isDragPreviewSource ? dragPreview.dayIdx : dayIdx
                         if (isDragPreviewSource && displayDayIdx !== dayIdx) return null // wordt in de doelkolom getekend
 
-                        const top = ((isDragPreviewSource ? dragPreview.startMin : item.startMin) - GRID_START_MIN) * (HOUR_PX / 60)
-                        const height = Math.max(20, (item.endMin - item.startMin) * (HOUR_PX / 60))
+                        const top = ((isDragPreviewSource ? dragPreview.startMin : item.startMin) - gridStartMin) * pxPerMin
+                        const height = Math.max(16, (item.endMin - item.startMin) * pxPerMin)
                         const widthPct = 100 / item.numCols
                         const leftPct = item.col * widthPct
                         const isSaving = savingDragId === item.id
@@ -704,7 +882,8 @@ export default function Agenda() {
                           const amName = amMap[l.assigned_to] || 'Onbekend'
                           const oc = outcomeInfo(l.appointment_outcome)
                           const snt = sentimentInfo(l.appointment_sentiment)
-                          const kleur = oc ? oc.color : '#3B82F6'
+                          // v165: over elkaar = kleur van de persoon, anders kleur van de uitkomst
+                          const kleur = overlay ? (kleurVanPersoon[l.assigned_to] || '#3B82F6') : (oc ? oc.color : '#3B82F6')
                           const startLabel = isDragPreviewSource
                             ? `${pad(Math.floor(dragPreview.startMin / 60))}:${pad(dragPreview.startMin % 60)}`
                             : formatTime(l.appointment_at)
@@ -724,8 +903,12 @@ export default function Agenda() {
                               }}
                               title={`${appointmentLabel(l)} · ${l.name}${canManage ? ' · sleep om te verzetten' : ''}, klik om te openen`}
                             >
-                              <div style={{ fontSize: '0.68rem', fontWeight: 800 }}>{snt ? `${snt.emoji} ` : ''}{startLabel} · {oc ? oc.label : appointmentLabel(l)}</div>
+                              {height < 34 ? (
+                                <div style={{ fontSize: '0.68rem', fontWeight: 800, lineHeight: 1.2 }} className="truncate">{startLabel} {l.name}</div>
+                              ) : (<>
+                              <div style={{ fontSize: '0.68rem', fontWeight: 800 }} className="truncate">{snt ? `${snt.emoji} ` : ''}{startLabel} · {oc ? oc.label : appointmentLabel(l)}</div>
                               <div style={{ fontSize: '0.72rem', fontWeight: 700 }} className="truncate">{l.name}</div>
+                              </>)}
                               {height > 44 && l.contact_person && (
                                 <div style={{ fontSize: '0.65rem', opacity: 0.9 }} className="truncate">
                                   <User size={9} style={{ verticalAlign: -1, marginRight: 2 }} />{l.contact_person}
@@ -734,7 +917,7 @@ export default function Agenda() {
                               {height > 60 && (l.city || l.address) && (
                                 <div style={{ fontSize: '0.62rem', opacity: 0.9 }} className="truncate">📍 {l.city || l.address}</div>
                               )}
-                              {height > 76 && selectedAmId === 'all' && (
+                              {height > 76 && (overlay || selectedAmId === 'all') && (
                                 <div style={{ fontSize: '0.6rem', opacity: 0.85, fontWeight: 700, marginTop: 2 }} className="truncate">👤 {amName}</div>
                               )}
                             </div>
@@ -758,6 +941,7 @@ export default function Agenda() {
                                 ? 'repeating-linear-gradient(45deg, rgba(148, 163, 184, 0.22), rgba(148, 163, 184, 0.22) 6px, rgba(148, 163, 184, 0.32) 6px, rgba(148, 163, 184, 0.32) 12px)'
                                 : 'repeating-linear-gradient(45deg, rgba(245, 158, 11, 0.25), rgba(245, 158, 11, 0.25) 6px, rgba(245, 158, 11, 0.35) 6px, rgba(245, 158, 11, 0.35) 12px)',
                               border: uitGoogle ? '1px solid rgba(148, 163, 184, 0.7)' : '1px solid rgba(245, 158, 11, 0.7)',
+                              ...(overlay && kleurVanPersoon[b.user_id] ? { borderLeft: `4px solid ${kleurVanPersoon[b.user_id]}` } : {}),
                               borderRadius: '6px', padding: '4px 6px', overflow: 'hidden',
                               cursor: uitGoogle ? 'default' : (isSaving ? 'wait' : 'grab'), zIndex: isDragPreviewSource ? 20 : 1,
                               opacity: isSaving ? 0.6 : 1, boxShadow: isDragPreviewSource ? '0 4px 14px rgba(0,0,0,0.4)' : 'none',
@@ -791,7 +975,7 @@ export default function Agenda() {
                                 {b.title || 'Geblokkeerd'}
                               </div>
                             )}
-                            {height > 48 && selectedAmId === 'all' && (
+                            {height > 48 && (overlay || selectedAmId === 'all') && (
                               <div style={{ fontSize: '0.58rem', color: 'var(--text-muted)', fontWeight: 700, marginTop: 1 }} className="truncate">👤 {amName}</div>
                             )}
                           </div>
@@ -931,6 +1115,43 @@ export default function Agenda() {
             )}
           </div>
         )}
+
+        {/* v114: Google Agenda koppelen (persoonlijk, per medewerker). v165: onder de agenda */}
+        <div style={{ marginTop: 12 }}>
+          <GoogleAgendaKoppeling onVeranderd={fetchData} />
+        </div>
+
+        {/* v165: keuze na klik op een lege tijd (admin/manager) */}
+        {klikKeuze && (
+          <div onClick={() => setKlikKeuze(null)} style={{ position: 'fixed', inset: 0, zIndex: 10500 }}>
+            <div onClick={e => e.stopPropagation()} className="glass-panel" style={{
+              position: 'fixed', left: Math.min(klikKeuze.x, window.innerWidth - 240), top: Math.min(klikKeuze.y, window.innerHeight - 170),
+              width: 228, padding: 10, borderRadius: 10, border: '1px solid var(--border)', background: 'var(--bg-card)', boxShadow: '0 8px 24px rgba(0,0,0,0.18)'
+            }}>
+              <div style={{ fontSize: '0.75rem', fontWeight: 800, marginBottom: 2 }}>{formatDateNl(klikKeuze.date)} · {formatTime(klikKeuze.date.toISOString())}</div>
+              <div className="text-muted" style={{ fontSize: '0.68rem', marginBottom: 8 }} title={klikKeuze.vrij.join(', ')}>
+                {klikKeuze.vrij.length ? `Vrij: ${klikKeuze.vrij.join(', ')}` : 'Niemand van de getoonde agenda\'s is vrij'}
+              </div>
+              <button type="button" className="btn btn-primary btn-sm" style={{ width: '100%', marginBottom: 6, justifyContent: 'center' }}
+                onClick={() => { setPlanAmId(klikKeuze.amId); setPlanDatum(klikKeuze.date); setKlikKeuze(null) }}>
+                <CalendarPlus size={14} /> Afspraak inplannen
+              </button>
+              <button type="button" className="btn btn-outline btn-sm" style={{ width: '100%', justifyContent: 'center' }}
+                onClick={() => { setBlockModalDate(klikKeuze.date); setShowBlockModal(true); setKlikKeuze(null) }}>
+                <Lock size={14} /> Tijd blokkeren
+              </button>
+            </div>
+          </div>
+        )}
+
+        <AfspraakInplannenModal
+          isOpen={!!planDatum}
+          onClose={() => setPlanDatum(null)}
+          onSaved={fetchData}
+          initialDate={planDatum}
+          people={accountmanagers}
+          defaultAmId={planAmId}
+        />
 
         {/* Modal voor blokkeren */}
         <BlockTimeModal
