@@ -309,3 +309,25 @@
 .wi-dgroep + .wi-dgroep { padding-left: 14px; border-left: 1px solid var(--border-subtle); }
 /* v149: de snelle knoppen staan nu groot in de belscherm-kop, niet nog eens in de contactkaart */
 [data-design="v2"] .wi-card-head .wi-quick { display: none; }
+
+/* ---------- v166: vaste indeling afboekknoppen (Niet gesproken / Gesprek gehad / Terugbellen / Meer) ---------- */
+.wi-dv2 { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 14px; }
+.wi-key {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 18px; height: 18px; padding: 0 4px; border-radius: 5px;
+  font: 600 0.68rem var(--font-mono, monospace); letter-spacing: 0;
+  color: var(--text-secondary); border: 1px solid var(--border-strong); background: var(--bg-surface);
+}
+.wi-dispo:hover:not(:disabled) .wi-key { color: inherit; border-color: currentColor; background: transparent; }
+.wi-terug-menu { right: auto; left: 0; }
+.wi-dispo.wi-gevaar { --c: var(--danger) !important; }
+.wi-dispo.is-bevestig { background: var(--danger) !important; color: var(--text-on-accent) !important; border-color: var(--danger) !important; }
+@media (max-width: 1023px) {
+  .wi-dv2 { flex-direction: column; align-items: stretch; width: 100%; gap: 8px; }
+  .wi-dv2 .wi-dgroep { gap: 6px; }
+  .wi-dv2 .wi-dgroep + .wi-dgroep { padding-left: 0; border-left: 0; }
+  .wi-dv2 .wi-dgroep-label { flex-basis: 100%; margin: 0; }
+  [data-design="v2"] .wi-dv2 .wi-dispo { height: 44px; font-size: 0.8rem; }
+  .wi-meer-menu, .wi-terug-menu { position: fixed; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); min-width: 0; max-height: 60vh; }
+  .wi-meer-menu .wi-dispo { height: 44px; }
+}

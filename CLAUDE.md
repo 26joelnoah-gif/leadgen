@@ -1503,3 +1503,27 @@ Twee-zijdig platform:
      kleur van de persoon, een blokkade een gekleurde linkerrand. Groene banden
      = vrije tijd binnen WERKTIJDEN (ma-vr 09-18, niet in het verleden), keuze
      "Iedereen vrij" / "Iemand vrij" / "Geen".
+
+- **AFBOEKKNOPPEN VASTE INDELING + SNELTOETSEN + BLACKLIST 2X KLIKKEN (v166,
+  2026-12-01, geen migratie):** voorstel "knoppen per rol" (Claude Doc + Design-canvas
+  van 01-12), stap 1 en 2. Alleen design v2 (WorkInterface), v1 blijft zoals het was.
+  1. Vaste indeling op computer EN telefoon (constanten V2_* bovenin WorkInterface):
+     Niet gesproken (geen_gehoor, verkeerd_nummer) | Gesprek gehad (afspraak_gemaakt,
+     deal, geen_interesse, ... in V2_VOORRANG-volgorde) + knop Terugbellen met menu
+     (terugbelafspraak, later_bellen, onjuiste_timing, nieuw_kwartaal; staat er maar 1
+     van aan, dan een gewone knop) | Meer (eigen afboekredenen + blacklist).
+     Vervangt de v105-regel "max 8 knoppen (telefoon 5), rest onder Meer": daardoor viel
+     GEEN GEHOOR op de telefoon bij PROSELL onder Meer.
+  2. Labels in gewone hoofdletters via V2_LABELS (blacklist heet "Niet meer bellen",
+     verkeerd_nummer "Verkeerd nummer"); recruitment-labels via zinsTekst(). Statussleutels
+     en kiesAfboeking() zijn ongewijzigd, dus rapportage/uitbetaling blijven gelijk.
+  3. Blacklist: eerste klik = "Klik nog een keer: niet meer bellen" (rood), tweede klik
+     binnen 5 s boekt af (klikGevaar). Geen window.confirm.
+  4. Sneltoetsen 1-9 op de computer (niet op de telefoon), volgorde = volgorde op het
+     scherm, de Terugbellen-knop opent zijn menu en daarin werken 1-4 weer. Niet tijdens
+     typen, niet als er een popup (.modal-overlay / role=dialog) open is, Esc sluit menu's.
+     Handler via sneltoetsRef (useEffect bovenin, voor de early returns).
+  5. Telefoon: afboekvak max 48vh (was 30vh), knoppen 44px hoog, menu's als blad onderin.
+  CSS: blok v166 onderaan design-v2.css (.wi-dv2, .wi-key, .wi-terug-menu, .wi-gevaar).
+  REGEL: nieuwe vaste afboekstatus = ook in een V2_*-lijst zetten, anders valt hij in
+  "Gesprek gehad" achteraan.

@@ -23,7 +23,20 @@ import BereikChip from './belscherm/BereikChip' // v150
 import { useDagdoel } from '../hooks/useDagdoel' // v150
 
 // v149: afboekingen zonder gesprek (eigen groep in het nieuwe belscherm)
-const NIET_GESPROKEN = ['geen_gehoor', 'voicemail', 'verkeerd_nummer', 'later_bellen']
+// v166: vaste indeling afboekknoppen in design v2 (zie knoppenvoorstel 01-12)
+const V2_NIET_IDS = ['geen_gehoor', 'voicemail', 'verkeerd_nummer']
+const V2_TERUG_IDS = ['terugbelafspraak', 'later_bellen', 'onjuiste_timing', 'nieuw_kwartaal']
+const V2_GEVAAR_IDS = ['blacklist']
+const V2_VOORRANG = ['afspraak_gemaakt', 'monteur_ingepland', 'deal', 'bruto_deal', 'geen_interesse', 'wil_annuleren', 'remote_thuis']
+const V2_LABELS = {
+  geen_gehoor: 'Geen gehoor', voicemail: 'Voicemail', verkeerd_nummer: 'Verkeerd nummer',
+  afspraak_gemaakt: 'Afspraak', deal: 'Deal', bruto_deal: 'Deal', geen_interesse: 'Geen interesse',
+  monteur_ingepland: 'Monteur ingepland', wil_annuleren: 'Wil annuleren',
+  terugbelafspraak: 'Afgesproken tijd', later_bellen: 'Later nog eens',
+  onjuiste_timing: 'Slechte timing', nieuw_kwartaal: 'Volgend kwartaal',
+  blacklist: 'Niet meer bellen', remote_thuis: 'Wil remote werken',
+}
+const zinsTekst = t => (t ? t.charAt(0).toUpperCase() + t.slice(1).toLowerCase() : t)
 import { useProjectTools, offerteHrefForLead, verduurzamingHrefForLead, vrijeOfferteHrefForLead } from '../hooks/useProjectTools'
 import { useProjectMailService } from '../hooks/useProjectMailService'
 import { mailSourceLabel, mailTypeLabel, bronKentAfspraken } from '../lib/mailSources'
@@ -202,6 +215,17 @@ export default function WorkInterface() {
   const bronAfspraken = !!mailService && bronKentAfspraken(mailService.source)
   // v105: nieuw design - afboekknoppen boven het maximum onder "Meer ..."
   const [meerOpen, setMeerOpen] = useState(false)
+  // v166: Terugbellen-menu, tweede klik bij gevaarlijke knoppen, sneltoetsen 1-9
+  const [terugOpen, setTerugOpen] = useState(false)
+  const [bevestigId, setBevestigId] = useState(null)
+  const bevestigTimerRef = useRef(null)
+  const sneltoetsRef = useRef(null)
+  sneltoetsRef.current = null
+  useEffect(() => {
+    const h = e => sneltoetsRef.current?.(e)
+    window.addEventListener('keydown', h)
+    return () => { window.removeEventListener('keydown', h); clearTimeout(bevestigTimerRef.current) }
+  }, [])
 
   // Belwachtrij: leads uit de projectlijst die nu belbaar zijn.
   // Afgeronde statussen vallen eruit, en leads met een terugbelmoment
@@ -730,9 +754,52 @@ export default function WorkInterface() {
   // v105: nieuw design toont max 8 knoppen (telefoon 5), de rest onder "Meer ...".
   // Oud design (v1): alles zoals het was, geen "Meer".
   const isV2 = designVoor(profile) === 'v2' // v148: v2 voor iedereen
-  const maxDirect = isMobile ? 5 : 8
-  const directDispositions = isV2 && visibleDispositions.length > maxDirect + 1 ? visibleDispositions.slice(0, maxDirect) : visibleDispositions
-  const meerDispositions = isV2 && visibleDispositions.length > maxDirect + 1 ? visibleDispositions.slice(maxDirect) : []
+  // v166: in v2 een vaste indeling (computer en telefoon gelijk), zodat de
+  // vaakst gebruikte knoppen altijd in beeld zijn. Statussleutels blijven gelijk.
+  //   Niet gesproken: geen gehoor, verkeerd nummer
+  //   Gesprek gehad:  afspraak, deal, geen interesse, ... + Terugbellen (menu)
+  //   Meer:           eigen afboekredenen + Niet meer bellen (blacklist, 2x klikken)
+  const directDispositions = visibleDispositions // v1: alles zoals het was
+  const v2Groepen = (() => {
+    const vast = d => !d.custom
+    const niet = visibleDispositions.filter(d => vast(d) && V2_NIET_IDS.includes(d.id))
+    const terug = visibleDispositions.filter(d => vast(d) && V2_TERUG_IDS.includes(d.id))
+    const gevaar = visibleDispositions.filter(d => vast(d) && V2_GEVAAR_IDS.includes(d.id))
+    const rang = d => { const i = V2_VOORRANG.indexOf(d.id); return i === -1 ? 99 : i }
+    const gesproken = visibleDispositions
+      .filter(d => vast(d) && ![...V2_NIET_IDS, ...V2_TERUG_IDS, ...V2_GEVAAR_IDS].includes(d.id))
+      .sort((a, b) => rang(a) - rang(b))
+    const eigen = visibleDispositions.filter(d => d.custom)
+    // 1 terugbel-soort = gewone knop, meer = 1 knop met menu
+    return terug.length > 1
+      ? { niet, gesproken, terug, meer: [...eigen, ...gevaar] }
+      : { niet, gesproken: [...gesproken, ...terug], terug: [], meer: [...eigen, ...gevaar] }
+  })()
+  const meerDispositions = isV2 ? v2Groepen.meer : []
+  // Volgorde van de sneltoetsen = volgorde op het scherm ('terug' = het menu)
+  const sneltoetsen = isV2
+    ? [...v2Groepen.niet, ...v2Groepen.gesproken, ...(v2Groepen.terug.length ? ['terug'] : [])].slice(0, 9)
+    : []
+  const knopTekst = d => {
+    if (!isV2) return d.label
+    if (d.custom) return d.rawLabel
+    if (isRecruitmentCampaign && RECRUITMENT_BUTTON_LABELS[d.id]) return zinsTekst(RECRUITMENT_BUTTON_LABELS[d.id])
+    return V2_LABELS[d.id] || zinsTekst(d.label)
+  }
+  // Gevaarlijke knop (blacklist): eerste klik vraagt bevestiging, tweede klik binnen 5 s boekt af
+  const isGevaar = d => !d.custom && V2_GEVAAR_IDS.includes(d.id)
+  const klikGevaar = (d, naAfboeken) => {
+    if (bevestigId !== d.id) {
+      setBevestigId(d.id)
+      clearTimeout(bevestigTimerRef.current)
+      bevestigTimerRef.current = setTimeout(() => setBevestigId(null), 5000)
+      return
+    }
+    clearTimeout(bevestigTimerRef.current)
+    setBevestigId(null)
+    naAfboeken?.()
+    kiesAfboeking(d)
+  }
 
   // Zelfde afhandeling als voorheen in de onClick van elke knop (alleen verplaatst,
   // zodat de knoppen onder "Meer ..." precies hetzelfde doen).
@@ -749,6 +816,29 @@ export default function WorkInterface() {
       setSelectedDisposition(d.id)
       setShowDispositionModal(true)
     }
+  }
+
+  // v166: sneltoetsen 1-9 (alleen computer, niet tijdens typen of in een popup)
+  sneltoetsRef.current = (e) => {
+    if (!isV2 || isMobile) return
+    if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
+    const t = e.target
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return
+    if (isSubmitting || showDispositionModal || showMailModal || showBronAfspraak) return
+    if (document.querySelector('.modal-overlay, [role="dialog"], [aria-modal="true"]')) return
+    if (e.key === 'Escape') { setTerugOpen(false); setMeerOpen(false); setBevestigId(null); return }
+    if (!/^[1-9]$/.test(e.key)) return
+    const n = Number(e.key)
+    if (terugOpen) {
+      const d = v2Groepen.terug[n - 1]
+      if (d) { e.preventDefault(); setTerugOpen(false); kiesAfboeking(d) }
+      return
+    }
+    const item = sneltoetsen[n - 1]
+    if (!item) return
+    e.preventDefault()
+    if (item === 'terug') { setMeerOpen(false); setTerugOpen(v => !v); return }
+    kiesAfboeking(item)
   }
 
   const submitDisposition = async (dispositionType, notes = '', nextDate = null, customDispositionId = null) => {
@@ -1545,7 +1635,7 @@ export default function WorkInterface() {
             justifyContent: 'center', 
             gap: '8px', 
             flexWrap: 'wrap',
-            maxHeight: isMobile ? '30vh' : 'auto',
+            maxHeight: isMobile ? (isV2 ? '48vh' : '30vh') : 'auto', // v166: v2 heeft een vaste, korte indeling
             overflowY: isMobile ? 'auto' : 'visible'
           }}>
             {(() => {
@@ -1564,15 +1654,72 @@ export default function WorkInterface() {
                   {d.icon} {d.label}
                 </button>
               )
-              // v149: nieuw design op desktop: "Gesprek gehad" en "Niet gesproken" apart
-              if (!isV2 || isMobile) return directDispositions.map(knop)
-              const nietGesproken = directDispositions.filter(d => NIET_GESPROKEN.includes(d.id))
-              const gesproken = directDispositions.filter(d => !NIET_GESPROKEN.includes(d.id))
+              // v1 (noodknop admin): alles zoals het was
+              if (!isV2) return directDispositions.map(knop)
+              // v166: vaste indeling, op computer en telefoon gelijk
+              const toets = d => { const i = sneltoetsen.indexOf(d); return i === -1 || isMobile ? null : i + 1 }
+              const knopV2 = d => (
+                <button
+                  key={d.id}
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={() => { setTerugOpen(false); setMeerOpen(false); kiesAfboeking(d) }}
+                  className="wi-dispo"
+                  style={{ '--c': d.color, ...(isMobile ? { flex: '1 1 30%', minWidth: 0 } : {}) }}
+                  title={toets(d) ? `Sneltoets ${toets(d)}` : undefined}
+                >
+                  {toets(d) && <span className="wi-key" aria-hidden="true">{toets(d)}</span>}
+                  {!isMobile && d.icon} {knopTekst(d)}
+                </button>
+              )
+              const terugToets = sneltoetsen.indexOf('terug')
+              const terugKnop = v2Groepen.terug.length > 0 && (
+                <div style={{ position: 'relative', display: 'flex', ...(isMobile ? { flex: '1 1 30%', minWidth: 0 } : {}) }}>
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => { setMeerOpen(false); setTerugOpen(v => !v) }}
+                    className="wi-dispo"
+                    aria-expanded={terugOpen}
+                    style={{ '--c': '#8B5CF6', width: '100%' }}
+                    title={terugToets !== -1 && !isMobile ? `Sneltoets ${terugToets + 1}` : undefined}
+                  >
+                    {terugToets !== -1 && !isMobile && <span className="wi-key" aria-hidden="true">{terugToets + 1}</span>}
+                    {!isMobile && <Clock size={16} />} Terugbellen {terugOpen ? '▾' : '▴'}
+                  </button>
+                  {terugOpen && (
+                    <>
+                      <div onClick={() => setTerugOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 40 }} />
+                      <div className="wi-meer-menu wi-terug-menu" role="menu">
+                        <span className="wi-dgroep-label" style={{ padding: '2px 4px' }}>Wanneer bel je terug?</span>
+                        {v2Groepen.terug.map((d, i) => (
+                          <button
+                            key={d.id}
+                            type="button"
+                            role="menuitem"
+                            disabled={isSubmitting}
+                            onClick={() => { setTerugOpen(false); kiesAfboeking(d) }}
+                            className="wi-dispo"
+                            style={{ '--c': d.color, width: '100%', justifyContent: 'flex-start' }}
+                          >
+                            {!isMobile && <span className="wi-key" aria-hidden="true">{i + 1}</span>}
+                            {knopTekst(d)}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+              )
               return (
-                <>
-                  {gesproken.length > 0 && <div className="wi-dgroep"><span className="wi-dgroep-label">Gesprek gehad</span>{gesproken.map(knop)}</div>}
-                  {nietGesproken.length > 0 && <div className="wi-dgroep"><span className="wi-dgroep-label">Niet gesproken</span>{nietGesproken.map(knop)}</div>}
-                </>
+                <div className="wi-dv2">
+                  {v2Groepen.niet.length > 0 && (
+                    <div className="wi-dgroep"><span className="wi-dgroep-label">Niet gesproken</span>{v2Groepen.niet.map(knopV2)}</div>
+                  )}
+                  {(v2Groepen.gesproken.length > 0 || terugKnop) && (
+                    <div className="wi-dgroep"><span className="wi-dgroep-label">Gesprek gehad</span>{v2Groepen.gesproken.map(knopV2)}{terugKnop}</div>
+                  )}
+                </div>
               )
             })()}
             {/* v105: nieuw design - de rest onder "Meer ..." */}
@@ -1581,12 +1728,12 @@ export default function WorkInterface() {
                 <button
                   type="button"
                   disabled={isSubmitting}
-                  onClick={() => setMeerOpen(v => !v)}
+                  onClick={() => { setTerugOpen(false); setBevestigId(null); setMeerOpen(v => !v) }}
                   className="wi-dispo"
                   aria-expanded={meerOpen}
                   style={{ '--c': 'var(--text-secondary)', width: '100%' }}
                 >
-                  Meer ... ({meerDispositions.length})
+                  Meer {meerOpen ? '▾' : '▴'}
                 </button>
                 {meerOpen && (
                   <>
@@ -1598,11 +1745,15 @@ export default function WorkInterface() {
                           type="button"
                           role="menuitem"
                           disabled={isSubmitting}
-                          onClick={() => { setMeerOpen(false); kiesAfboeking(d) }}
-                          className="wi-dispo"
+                          onClick={() => {
+                            // v166: Niet meer bellen (blacklist) vraagt een tweede klik
+                            if (isGevaar(d)) { klikGevaar(d, () => setMeerOpen(false)); return }
+                            setMeerOpen(false); kiesAfboeking(d)
+                          }}
+                          className={`wi-dispo${isGevaar(d) ? ' wi-gevaar' : ''}${bevestigId === d.id ? ' is-bevestig' : ''}`}
                           style={{ '--c': d.color, width: '100%', justifyContent: 'flex-start' }}
                         >
-                          {d.icon} {d.label}
+                          {d.icon} {bevestigId === d.id ? 'Klik nog een keer: niet meer bellen' : knopTekst(d)}
                         </button>
                       ))}
                     </div>
