@@ -52,6 +52,11 @@
         // v105: oud/nieuw design (zie src/lib/design.js)
         var d = localStorage.getItem('reachconnect-design');
         document.documentElement.setAttribute('data-design', d === 'v1' ? 'v1' : 'v2'); // v148: standaard v2
+        // v163: laag Glas (alleen admin zet hem aan, zie src/lib/design.js)
+        if (localStorage.getItem('reachconnect-skin') === 'glas' && d !== 'v1') {
+          document.documentElement.setAttribute('data-skin', 'glas');
+          document.documentElement.setAttribute('data-glas', localStorage.getItem('reachconnect-glas') === 'helder' ? 'helder' : 'dicht');
+        }
       } catch (e) { document.documentElement.setAttribute('data-theme', 'dark'); document.documentElement.setAttribute('data-design', 'v2'); }
     })();
   </script>

@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'
-import { Zap, Settings, LogOut, Phone, Menu, X, Sun, Moon, HelpCircle, Palette } from 'lucide-react'
+import { Zap, Settings, LogOut, Phone, Menu, X, Sun, Moon, HelpCircle, Palette, Layers } from 'lucide-react'
 import { supabase } from '../lib/supabase' // v105
 import Logo from './Logo'
 import NotificationBell from './NotificationBell'
@@ -12,6 +12,7 @@ import { useLeadBoardAccess } from '../hooks/useLeadBoardAccess'
 import { useAccountManagementAccess } from '../hooks/useAccountManagement'
 import { useLeadLists } from '../hooks/useLeadLists'
 import { useToast } from './Toast'
+import { leesSkin, leesGlas, volgendeSkin } from '../lib/design' // v163
 
 // v140: tools die offertes maken; alleen dan staat Offertes in het menu
 const OFFERTE_TOOL_KEYS = ['offerte_bestelplatform', 'offerte_verduurzaming', 'offerte_vrij']
@@ -19,6 +20,7 @@ const OFFERTE_TOOL_KEYS = ['offerte_bestelplatform', 'offerte_verduurzaming', 'o
 export default function Header({ onOpenSettings }) {
   const { user, profile, signOut, sessionCallCount, toggleWorkingMode, startWorkingWithList, isWorking, effectiveRole, setEffectiveRole, updateProfileLocal } = useAuth()
   const designToast = useToast() // v105
+  const [skinStand, setSkinStand] = useState(() => (leesSkin() === 'glas' ? leesGlas() : 'uit')) // v163
   const { theme, toggleTheme } = useTheme()
   const location = useLocation()
   const navigate = useNavigate()
@@ -359,6 +361,23 @@ export default function Header({ onOpenSettings }) {
               title={profile?.ui_design !== 'v1' ? 'Nieuw design staat aan voor iedereen. Klik om alleen voor jezelf het oude design te zien.' : 'Je ziet het oude design. Klik voor het nieuwe.'}
             >
               <Palette size={16} />
+            </button>
+          )}
+
+          {/* v163: laag Glas testen (alleen admin, alleen deze browser): uit -> dicht -> helder */}
+          {isRealAdmin && profile?.ui_design !== 'v1' && (
+            <button
+              onClick={() => {
+                const stand = volgendeSkin()
+                setSkinStand(stand)
+                designToast(stand === 'uit' ? 'Glas staat uit' : stand === 'dicht' ? 'Glas dicht staat aan (alleen voor jou)' : 'Glas helder staat aan (alleen voor jou)', 'success')
+              }}
+              className="btn btn-sm btn-outline"
+              style={{ padding: '8px', minWidth: 'auto', ...(skinStand !== 'uit' ? { color: 'var(--accent)', borderColor: 'var(--accent)' } : {}) }}
+              title={skinStand === 'uit' ? 'Glas testen (alleen voor jou). Klik voor Glas dicht.' : skinStand === 'dicht' ? 'Glas dicht staat aan. Klik voor Glas helder.' : 'Glas helder staat aan. Klik om Glas uit te zetten.'}
+              aria-label="Glas-stijl wisselen"
+            >
+              <Layers size={16} />
             </button>
           )}
 

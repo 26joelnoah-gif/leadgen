@@ -1,0 +1,141 @@
+/* =====================================================================
+   ReachConnect laag "Glas" (v163, redesign-canvas "ReachConnect redesign voorstel")
+   Laag BOVENOP design v2. Werkt alleen als <html> allebei heeft:
+     data-design="v2"  en  data-skin="glas"
+   data-glas="dicht" (standaard) of "helder" (alleen admin te kiezen).
+   Zonder data-skin doet dit bestand niets: v2 blijft precies zoals het was.
+   Regels:
+   - Alleen tokens en eigen classes, geen kale element-selectors (leadgen_css_layers).
+   - Geen logica: dit bestand is nooit nodig om iets te laten werken.
+   - Dicht = halfdoorzichtige vlakken ZONDER vervaging (licht voor elke pc).
+     Vervaging alleen op de kopbalk en popups, plus overal bij "helder".
+   ===================================================================== */
+
+/* ---------- Licht ---------- */
+[data-design="v2"][data-skin="glas"],
+[data-design="v2"][data-skin="glas"][data-theme="light"] {
+  --glas-basis: #E8EDEA;
+  --glas-vlekken:
+    radial-gradient(38rem 38rem at 6% 4%, rgba(34, 197, 94, 0.40), transparent 70%),
+    radial-gradient(36rem 36rem at 96% 98%, rgba(56, 140, 170, 0.36), transparent 70%),
+    radial-gradient(26rem 26rem at 55% 45%, rgba(245, 165, 36, 0.22), transparent 70%);
+  --glas-kop: rgba(255, 255, 255, 0.62);
+  --glas-popup: rgba(255, 255, 255, 0.94);
+
+  --bg-page: var(--glas-basis);
+  --bg-surface: rgba(255, 255, 255, 0.72);
+  --bg-card: rgba(255, 255, 255, 0.84);
+  --bg-elevated: rgba(255, 255, 255, 0.66);
+  --page-glow: var(--glas-vlekken);
+
+  --text-primary: #141A17;
+  --text-secondary: #4B5550;
+  --text-tertiary: #66706B;
+
+  --border-subtle: rgba(20, 26, 23, 0.09);
+  --border-strong: rgba(20, 26, 23, 0.18);
+
+  --accent: #166534;
+  --accent-hover: #14532D;
+  --accent-soft: rgba(22, 101, 52, 0.12);
+  --primary-dark: #14532D;
+
+  --glass: var(--bg-card);
+  --glass-bg: var(--bg-card);
+  --glass-border: rgba(255, 255, 255, 0.9);
+}
+
+/* ---------- Donker ---------- */
+[data-design="v2"][data-skin="glas"][data-theme="dark"] {
+  --glas-basis: #0B1210;
+  --glas-vlekken:
+    radial-gradient(38rem 38rem at 6% 4%, rgba(34, 197, 94, 0.30), transparent 70%),
+    radial-gradient(36rem 36rem at 96% 98%, rgba(56, 140, 170, 0.30), transparent 70%),
+    radial-gradient(26rem 26rem at 55% 45%, rgba(245, 165, 36, 0.12), transparent 70%);
+  --glas-kop: rgba(16, 22, 20, 0.62);
+  --glas-popup: rgba(20, 26, 24, 0.96);
+
+  --bg-page: var(--glas-basis);
+  --bg-surface: rgba(22, 28, 26, 0.72);
+  --bg-card: rgba(22, 28, 26, 0.84);
+  --bg-elevated: rgba(255, 255, 255, 0.06);
+
+  --text-primary: #EEF2EF;
+  --text-secondary: #A7B2AC;
+  --text-tertiary: #87918C;
+
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.15);
+
+  --accent: #22C55E;
+  --accent-hover: #1BA84E;
+  --accent-soft: rgba(34, 197, 94, 0.15);
+  --primary-dark: #14532D;
+
+  --glass-border: rgba(255, 255, 255, 0.08);
+}
+
+/* ---------- Vlakken: dicht = geen vervaging ---------- */
+[data-design="v2"][data-skin="glas"] :is(.glass-panel, .card, .stat-card, .kb-col, .table-container) {
+  border-color: var(--glass-border);
+}
+[data-design="v2"][data-skin="glas"][data-theme="light"] :is(.glass-panel, .card, .stat-card) {
+  box-shadow: 0 1px 3px rgba(20, 26, 23, 0.05);
+}
+
+/* Kopbalk: de enige grote plek met vervaging (staat stil, is smal) */
+[data-design="v2"][data-skin="glas"] .header {
+  background: var(--glas-kop);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+}
+
+/* Popups en menu's: bijna dicht, zodat tekst eronder niet door de tekst heen loopt */
+[data-design="v2"][data-skin="glas"] :is(.modal, .wi-meer-menu) {
+  background: var(--glas-popup);
+  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+}
+
+/* Belscherm: de overlay krijgt dezelfde achtergrond met kleurvlekken */
+[data-design="v2"][data-skin="glas"] .wi-shell {
+  background: var(--glas-vlekken), var(--glas-basis) !important;
+}
+
+/* ---------- Helder (alleen admin te kiezen) ---------- */
+[data-design="v2"][data-skin="glas"][data-glas="helder"] {
+  --bg-surface: rgba(255, 255, 255, 0.50);
+  --bg-card: rgba(255, 255, 255, 0.55);
+}
+[data-design="v2"][data-skin="glas"][data-glas="helder"][data-theme="dark"] {
+  --bg-surface: rgba(22, 28, 26, 0.50);
+  --bg-card: rgba(22, 28, 26, 0.55);
+}
+[data-design="v2"][data-skin="glas"][data-glas="helder"] :is(.glass-panel, .card, .stat-card, .kb-col, .admin-sidebar, .table-container) {
+  backdrop-filter: blur(24px) saturate(150%);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+}
+
+/* ---------- Vangnet: "minder transparantie" op de computer = altijd dicht ---------- */
+@media (prefers-reduced-transparency: reduce) {
+  [data-design="v2"][data-skin="glas"] {
+    --bg-surface: #F4F7F5;
+    --bg-card: #FFFFFF;
+    --bg-elevated: #EEF2EF;
+    --glas-kop: #FFFFFF;
+    --glas-popup: #FFFFFF;
+    --page-glow: none;
+  }
+  [data-design="v2"][data-skin="glas"][data-theme="dark"] {
+    --bg-surface: #141A18;
+    --bg-card: #18201D;
+    --bg-elevated: #1F2825;
+    --glas-kop: #141A18;
+    --glas-popup: #18201D;
+  }
+  [data-design="v2"][data-skin="glas"] .wi-shell { background: var(--glas-basis) !important; }
+  [data-design="v2"][data-skin="glas"] :is(.header, .modal, .wi-meer-menu, .glass-panel, .card, .stat-card, .kb-col, .admin-sidebar, .table-container) {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}

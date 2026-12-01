@@ -30,3 +30,47 @@ export function applyDesign(value) {
   }
   return v
 }
+
+// v163: laag "Glas" boven v2 (src/styles/skin-glas.css). Voorlopig ALLEEN voor
+// de admin en alleen in deze browser (localStorage), zodat Noah het eerst zelf
+// test. <html data-skin="glas" data-glas="dicht|helder">.
+// Later (stap 2): keuze per gebruiker/organisatie in de database.
+const SKIN_KEY = 'reachconnect-skin'
+const GLAS_KEY = 'reachconnect-glas'
+
+export function leesSkin() {
+  try { return localStorage.getItem(SKIN_KEY) === 'glas' ? 'glas' : '' } catch { return '' }
+}
+
+export function leesGlas() {
+  try { return localStorage.getItem(GLAS_KEY) === 'helder' ? 'helder' : 'dicht' } catch { return 'dicht' }
+}
+
+export function skinVoor(profile) {
+  return profile?.role === 'admin' && leesSkin() === 'glas' ? 'glas' : ''
+}
+
+export function applySkin(skin, glas) {
+  try {
+    const el = document.documentElement
+    if (skin === 'glas') {
+      el.setAttribute('data-skin', 'glas')
+      el.setAttribute('data-glas', glas === 'helder' ? 'helder' : 'dicht')
+    } else {
+      el.removeAttribute('data-skin')
+      el.removeAttribute('data-glas')
+    }
+  } catch { /* geen DOM */ }
+}
+
+// Volgorde van de knop in de kopbalk: uit -> glas dicht -> glas helder -> uit
+export function volgendeSkin() {
+  const nu = leesSkin() === 'glas' ? leesGlas() : 'uit'
+  const volgende = nu === 'uit' ? 'dicht' : nu === 'dicht' ? 'helder' : 'uit'
+  try {
+    if (volgende === 'uit') { localStorage.removeItem(SKIN_KEY); localStorage.removeItem(GLAS_KEY) }
+    else { localStorage.setItem(SKIN_KEY, 'glas'); localStorage.setItem(GLAS_KEY, volgende) }
+  } catch { /* privemodus */ }
+  applySkin(volgende === 'uit' ? '' : 'glas', volgende)
+  return volgende
+}

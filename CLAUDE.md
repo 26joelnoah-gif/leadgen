@@ -1448,3 +1448,23 @@ Twee-zijdig platform:
   Admin > Klanten. klant_match is niet aanroepbaar door gebruikers.
   Ook 01-12: Omar is geen admin meer maar manager van PROSELL + can_create_users.
   Migratie: supabase/migrations/migration_v162_klanten.sql.
+
+- **LAAG GLAS BOVEN V2, EERST ALLEEN ADMIN (v163, 2026-12-01, geen migratie):**
+  Keuze Noah na het redesign-canvas "ReachConnect redesign voorstel": stijl Glas,
+  licht = "Glas dicht", donker = "Glas donker"; admin mag het helderder zetten.
+  1. src/styles/skin-glas.css, alles onder [data-design="v2"][data-skin="glas"].
+     Zonder data-skin doet het bestand niets; v2 blijft voor iedereen gelijk.
+     Dicht = halfdoorzichtige vlakken (--bg-card 84%) op kleurvlekken via
+     --page-glow, ZONDER backdrop-filter (licht voor oude laptops). Vervaging
+     alleen op .header, .modal en .wi-meer-menu. data-glas="helder" = 55% +
+     blur op panelen. @media (prefers-reduced-transparency: reduce) = altijd dicht.
+  2. Schakelaar: src/lib/design.js (leesSkin, leesGlas, skinVoor, applySkin,
+     volgendeSkin), localStorage 'reachconnect-skin' + 'reachconnect-glas'.
+     skinVoor geeft alleen een admin Glas. Knop met Layers-icoon naast het
+     palet in Header.jsx: uit -> dicht -> helder -> uit. index.html zet de laag
+     vooraf (geen flits). AuthContext past hem toe na het profiel.
+  3. WorkInterface: motion.div van het belscherm heeft className "wi-shell"
+     (alleen een haakje voor de achtergrond, geen logica veranderd).
+  Volgende stap: keuze per gebruiker/organisatie in de database (Thema +
+  Glas dicht/helder + "Geldt voor: alleen mij / hele organisatie"), dan Glas
+  voor iedereen. REGEL: nieuwe opmaak voor Glas alleen in skin-glas.css.

@@ -1126,6 +1126,7 @@ export default function WorkInterface() {
     <AnimatePresence>
       {isWorking && currentLead && (
         <motion.div
+          className="wi-shell" // v163: haakje voor de laag Glas (skin-glas.css)
           initial={{ y: '100%' }}
           animate={{ y: 0 }}
           exit={{ y: '100%' }}
