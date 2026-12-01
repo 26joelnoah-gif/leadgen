@@ -1,9 +1,7 @@
 // v162: klanten bijhouden in ReachConnect.
 // - KlantenOverzicht: tab "Klanten" in Admin. Alleen admin ziet klantgegevens
 //   (RLS op public.klanten). Toevoegen, wijzigen, status, gekoppelde leads.
-// - KlantBlok: in het belscherm. Is de lead al klant (leads.klant_id), dan
-//   staat er een rode melding. Anders een knop "Is al klant" (RPC lead_is_klant):
-//   maakt de klant aan, koppelt de lead en de wachtrij slaat hem voortaan over.
+// - KlantBlok: rode melding in het belscherm (alleen admin ziet klant-leads).
 // Een lead die past bij een klant (naam, telefoon, e-mail of website) wordt
 // automatisch gekoppeld door de database (trigger tr_leads_klant_koppelen).
 import { useState, useEffect, useMemo, useCallback } from 'react'
@@ -62,15 +60,13 @@ export function KlantenOverzicht() {
     const q = zoek.trim().toLowerCase()
     return klanten.filter(k => {
       if (filter === 'lopend' && k.status === 'voormalig') return false
-      if (filter === 'gemeld' && k.bron !== 'beller') return false
-      if (filter !== 'lopend' && filter !== 'gemeld' && filter !== 'alle' && k.status !== filter) return false
+      if (filter !== 'lopend' && filter !== 'alle' && k.status !== filter) return false
       if (!q) return true
       return [k.naam, k.bedrijf, k.contactpersoon, k.email, k.telefoon, k.website].some(v => (v || '').toLowerCase().includes(q))
     })
   }, [klanten, zoek, filter])
 
   const mrrTotaal = useMemo(() => klanten.filter(k => k.status !== 'voormalig').reduce((s, k) => s + (Number(k.mrr) || 0), 0), [klanten])
-  const gemeld = klanten.filter(k => k.bron === 'beller').length
 
   async function opslaan() {
     if (!bewerk?.naam?.trim()) { toast('Vul een naam in.', 'error'); return }
@@ -123,7 +119,6 @@ export function KlantenOverzicht() {
         <Tegel label="Lopende klanten" waarde={klanten.filter(k => k.status !== 'voormalig').length} />
         <Tegel label="Recurring per maand" waarde={euro(mrrTotaal)} />
         <Tegel label="Gekoppelde leads" waarde={Object.values(telling).reduce((a, b) => a + b, 0)} />
-        <Tegel label="Gemeld door bellers" waarde={gemeld} accent={gemeld > 0} onClick={() => setFilter('gemeld')} />
       </div>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 12 }}>
@@ -134,7 +129,6 @@ export function KlantenOverzicht() {
         <select className="input" value={filter} onChange={e => setFilter(e.target.value)} style={{ width: 'auto' }}>
           <option value="lopend">Lopend (zonder voormalig)</option>
           <option value="alle">Alle klanten</option>
-          <option value="gemeld">Gemeld door bellers</option>
           {KLANT_STATUSSEN.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
         </select>
         <button className="btn btn-primary btn-sm" onClick={() => setBewerk({ ...LEEG })}>
@@ -250,58 +244,21 @@ function Tegel({ label, waarde, accent, onClick }) {
   )
 }
 
-// Belscherm: melding als de lead al klant is, anders de knop "Is al klant".
-export function KlantBlok({ lead, onGemeld }) {
-  const toast = useToast()
-  const [open, setOpen] = useState(false)
-  const [notitie, setNotitie] = useState('')
-  const [bezig, setBezig] = useState(false)
-
-  useEffect(() => { setOpen(false); setNotitie('') }, [lead?.id])
-
-  if (!lead) return null
-
-  if (lead.klant_id) {
-    return (
-      <div className="wi-briefing-item" style={{
-        marginBottom: 8, display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', borderRadius: 12,
-        background: 'var(--danger-bg, color-mix(in srgb, var(--danger) 12%, transparent))',
-        border: '1px solid color-mix(in srgb, var(--danger) 40%, transparent)', fontSize: '0.88rem'
-      }}>
-        <AlertTriangle size={18} style={{ color: 'var(--danger)', flexShrink: 0 }} />
-        <div>
-          <strong style={{ color: 'var(--danger)' }}>Bestaande klant.</strong>
-          <span style={{ color: 'var(--text-primary)' }}> Niet bellen voor acquisitie. Ga door naar de volgende lead.</span>
-        </div>
-      </div>
-    )
-  }
-
-  async function melden() {
-    setBezig(true)
-    const { error } = await supabase.rpc('lead_is_klant', { p_lead: lead.id, p_notitie: notitie || null })
-    setBezig(false)
-    if (error) { toast('Melden mislukt: ' + error.message, 'error'); return }
-    toast('Gemeld als bestaande klant. Deze lead komt niet meer terug.', 'success')
-    setOpen(false)
-    onGemeld?.()
-  }
-
-  if (!open) {
-    return (
-      <button type="button" className="btn btn-sm btn-secondary" onClick={() => setOpen(true)} style={{ marginBottom: 8 }}>
-        <Building2 size={14} /> Is al klant
-      </button>
-    )
-  }
-
+// Belscherm (alleen admin ziet klant-leads, v162c): rode melding als de lead
+// bij een bestaande klant hoort. Bellers krijgen deze lead nooit te zien.
+// Klanten zet je alleen in Admin > Klanten; er is geen knop voor bellers.
+export function KlantBlok({ lead }) {
+  if (!lead?.klant_id) return null
   return (
-    <div className="wi-briefing-item" style={{ marginBottom: 8, padding: '10px 14px', borderRadius: 12, border: '1px solid var(--border)', fontSize: '0.88rem' }}>
-      <div style={{ marginBottom: 6 }}>Werkt dit bedrijf al met ons samen? Dan komt de lead niet meer in de bellijst en krijgt de beheerder een melding.</div>
-      <input className="input" placeholder="Notitie (bijv. 'klant van Dylan, video')" value={notitie} onChange={e => setNotitie(e.target.value)} style={{ width: '100%', marginBottom: 8 }} />
-      <div style={{ display: 'flex', gap: 8 }}>
-        <button type="button" className="btn btn-sm btn-primary" disabled={bezig} onClick={melden}>{bezig ? 'Bezig...' : 'Ja, is al klant'}</button>
-        <button type="button" className="btn btn-sm btn-ghost" disabled={bezig} onClick={() => setOpen(false)}>Annuleren</button>
+    <div className="wi-briefing-item" style={{
+      marginBottom: 8, display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', borderRadius: 12,
+      background: 'var(--danger-bg, color-mix(in srgb, var(--danger) 12%, transparent))',
+      border: '1px solid color-mix(in srgb, var(--danger) 40%, transparent)', fontSize: '0.88rem'
+    }}>
+      <AlertTriangle size={18} style={{ color: 'var(--danger)', flexShrink: 0 }} />
+      <div>
+        <strong style={{ color: 'var(--danger)' }}>Bestaande klant.</strong>
+        <span style={{ color: 'var(--text-primary)' }}> Niet bellen voor acquisitie.</span>
       </div>
     </div>
   )

@@ -221,3 +221,7 @@ begin
   return new;
 end $$;
 revoke execute on function public.leads_klant_koppelen() from anon, public, authenticated;
+
+-- v162d: geen knop "Is al klant" voor bellers; klanten zet je alleen in
+-- Admin > Klanten. lead_is_klant is voor niemand meer aanroepbaar.
+revoke execute on function public.lead_is_klant(uuid, text) from authenticated, anon, public;

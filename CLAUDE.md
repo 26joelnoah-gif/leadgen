@@ -1433,11 +1433,12 @@ Twee-zijdig platform:
      klanten worden niet gekoppeld. Recruitment doet niet mee.
   3. Wachtrij: claim_next_lead en WorkInterface.listLeads slaan klant_id over.
      Bord: kolom Klant + chip "Bestaande klant". Bellers zien geen klantdetails.
-  4. Belscherm: KlantBlok (src/components/Klanten.jsx). Gekoppeld = rode
-     melding. Anders knop "Is al klant" -> RPC lead_is_klant (maakt klant met
-     bron 'beller', koppelt, melding type klant_gemeld naar admins).
+  4. Belscherm: KlantBlok (src/components/Klanten.jsx) = rode melding, alleen
+     admin ziet hem. GEEN knop voor bellers (besluit Noah 01-12): klanten zet je
+     alleen in Admin > Klanten. RPC lead_is_klant bestaat nog maar is voor
+     niemand meer aanroepbaar (v162d).
   5. Admin > Klanten (KlantenOverzicht): toevoegen, wijzigen, verwijderen
-     (2x klikken), filter "Gemeld door bellers".
+     (2x klikken).
   6. (v162c) RLS leads_select/leads_update: een lead met klant_id is ALLEEN
      voor admin zichtbaar en aan te passen (ook niet voor manager, accountmanager
      of de beller die de afspraak maakte; die ziet hem ook niet meer in Mijn

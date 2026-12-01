@@ -1247,7 +1247,7 @@ export default function WorkInterface() {
                 </div>
               )}
               <OvergenomenBanner lead={currentLead} />
-              {!isBackofficeMode && <KlantBlok lead={currentLead} onGemeld={slaNietBelbaarOver} />}
+              <KlantBlok lead={currentLead} />
               <OfferteBriefing leadId={currentLead.id} />
               <MailStatusBriefing leadId={currentLead.id} compact={!isMobile} />
             </div>
