@@ -1527,3 +1527,26 @@ Twee-zijdig platform:
   CSS: blok v166 onderaan design-v2.css (.wi-dv2, .wi-key, .wi-terug-menu, .wi-gevaar).
   REGEL: nieuwe vaste afboekstatus = ook in een V2_*-lijst zetten, anders valt hij in
   "Gesprek gehad" achteraan.
+
+- **ONGEDAAN MAKEN NA SNELLE AFBOEKING (v166b, 2026-12-01, migratie toegepast):**
+  stap 3 van het knoppenvoorstel. Vervangt het concept uit v150b (nooit toegepast).
+  1. useLeads.logCallToDatabase maakt het call_log-id zelf (crypto.randomUUID) en
+     handleLeadDisposition geeft bij geen_gehoor / verkeerd_nummer / onjuiste_timing /
+     geen_interesse (TERUGDRAAIBAAR, ook eigen redenen op die basis) `terug` mee:
+     call_log-id + de oude stand van de lead (status, next_contact_date, notes,
+     assigned_to, contact_attempts, geen_gehoor_reeks).
+  2. WorkInterface (alleen v2, alleen lijst-wachtrij, niet bij een losse lead vanaf het
+     bord): balk "Afgeboekt: X bij Y. [Ongedaan maken]" 8 s boven de afboekknoppen.
+     Klik = RPC afboeking_terugdraaien, de al geclaimde volgende lead wordt vrijgegeven
+     en de oude lead komt terug in beeld (op slot bij de beller).
+  3. RPC public.afboeking_terugdraaien(p_call_log, p_lead) controleert ZELF: eigen
+     call_log, max 3 minuten, alleen die 4 soorten, het is de laatste call_log van de
+     lead, de lead staat nog op die status (geen gehoor: ook 'cold'), de oude status is
+     een tussenstatus (nooit deal/afspraak/blacklist/bruto_deal/...), pogingen-tellers
+     kunnen alleen omlaag. Daarna lead terug + call_log weg (systeemvlag gezet).
+  4. Bewust NIET terug te draaien: blacklist (afmeldlijst, contact_blokkades) en
+     afspraak/deal (die hebben al een popup). Geen interesse wel, maar de mailstop bij
+     de bron (stopMailsVoorLead) blijft staan; dat staat ook in de melding.
+  Migratie: supabase/migrations/migration_v166b_afboeking_terugdraaien.sql. Het oude
+  bestand migration_v150b_afboeking_terugdraaien.sql is achterhaald, niet draaien.
+

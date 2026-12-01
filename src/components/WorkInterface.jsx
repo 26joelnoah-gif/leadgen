@@ -218,6 +218,11 @@ export default function WorkInterface() {
   // v166: Terugbellen-menu, tweede klik bij gevaarlijke knoppen, sneltoetsen 1-9
   const [terugOpen, setTerugOpen] = useState(false)
   const [bevestigId, setBevestigId] = useState(null)
+  // v166: "Ongedaan maken" na een snelle afboeking (8 s in beeld, database staat 3 min toe)
+  const [terugdraai, setTerugdraai] = useState(null)
+  const [terugBezig, setTerugBezig] = useState(false)
+  const terugTimerRef = useRef(null)
+  useEffect(() => () => clearTimeout(terugTimerRef.current), [])
   const bevestigTimerRef = useRef(null)
   const sneltoetsRef = useRef(null)
   sneltoetsRef.current = null
@@ -876,6 +881,14 @@ export default function WorkInterface() {
       }
       setAfboekFout(null)
       if (resultaat?.waarschuwing) toast(resultaat.waarschuwing, 'info', 7000)
+      // v166: alleen in de lijst-wachtrij (niet bij een losse lead vanaf het bord)
+      clearTimeout(terugTimerRef.current)
+      if (isV2 && resultaat?.terug && !workingLead) {
+        setTerugdraai({ ...resultaat.terug, naam: currentLead.name, label: V2_LABELS[dispositionType] || dispositionType, soort: dispositionType })
+        terugTimerRef.current = setTimeout(() => setTerugdraai(null), 8000)
+      } else {
+        setTerugdraai(null)
+      }
 
       // v159: gesprek van de settertool vastleggen. De afboeking staat al;
       // lukt dit niet, dan alleen een melding (en een regel in het foutlogboek).
@@ -945,6 +958,37 @@ export default function WorkInterface() {
     } finally {
       setClaiming(false)
       setOverslaanBezig(false)
+    }
+  }
+
+  // v166: laatste snelle afboeking terugdraaien. De database (afboeking_terugdraaien)
+  // controleert eigenaar, tijd (3 min), soort en of er intussen niets anders gebeurde.
+  async function doeTerugdraai() {
+    const t = terugdraai
+    if (!t || terugBezig) return
+    setTerugBezig(true)
+    clearTimeout(terugTimerRef.current)
+    try {
+      const { error } = await supabase.rpc('afboeking_terugdraaien', { p_call_log: t.callLogId, p_lead: t.lead })
+      if (error) {
+        const nietAan = error.code === 'PGRST202' || /afboeking_terugdraaien/.test(error.message || '')
+        toast(nietAan ? 'Ongedaan maken staat nog niet aan. Vraag de beheerder.' : `Niet teruggedraaid: ${foutTekst(error)}`, 'error', 7000)
+        if (!nietAan) logAppError('belscherm.terugdraaien', error, { leadId: t.leadId })
+        return
+      }
+      // de volgende lead die al klaarstond weer vrijgeven, de oude lead terug in beeld
+      const volgende = claimedLead
+      if (volgende && volgende.id !== t.leadId) await releaseLead(volgende.id)
+      const { data: oud } = await supabase.from('leads').select('*').eq('id', t.leadId).maybeSingle()
+      if (oud) setClaimedLead(oud)
+      const mailNoot = t.soort === 'geen_interesse' && mailService ? ' Mails bij de bron blijven wel gestopt.' : ''
+      toast(`Teruggezet: ${t.naam || 'lead'} staat weer in beeld.${mailNoot}`, 'success', mailNoot ? 6000 : 3000)
+    } catch (err) {
+      logAppError('belscherm.terugdraaien', err, { leadId: t.leadId })
+      toast(`Niet teruggedraaid: ${foutTekst(err)}`, 'error', 7000)
+    } finally {
+      setTerugdraai(null)
+      setTerugBezig(false)
     }
   }
 
@@ -1626,6 +1670,14 @@ export default function WorkInterface() {
           </main>
 
           {/* Action Bar (Footer) */}
+          {terugdraai && (
+            <div className="wi-terugdraai" role="status">
+              <span>Afgeboekt: <strong>{terugdraai.label}</strong>{terugdraai.naam ? ` bij ${terugdraai.naam}` : ''}.</span>
+              <button type="button" onClick={doeTerugdraai} disabled={terugBezig || claiming} className="wi-terugdraai-knop">
+                {terugBezig ? 'Bezig...' : 'Ongedaan maken'}
+              </button>
+            </div>
+          )}
           <footer className="wi-footer" style={{ 
             position: 'relative',
             background: 'var(--bg-card)', 

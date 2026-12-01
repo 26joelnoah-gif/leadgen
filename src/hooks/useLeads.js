@@ -9,6 +9,9 @@ import { logAppError } from '../lib/errorLog'
 import { nextContactOnOtherDaypart } from '../utils/followUpUtils'
 import { stopMailsVoorLead } from '../lib/mailStop'
 
+// v166: deze 1-klik afboekingen kunnen 3 minuten lang ongedaan worden gemaakt
+export const TERUGDRAAIBAAR = ['geen_gehoor', 'verkeerd_nummer', 'onjuiste_timing', 'geen_interesse']
+
 // v131: is deze lijst van een bordproject? (gecached per lijst)
 export const GEEN_GEHOOR_MAX = 5
 const bordCache = new Map()
@@ -305,7 +308,10 @@ export function useLeads() {
       const duration = Math.max(0, Math.round((new Date(disposedAt) - new Date(startedAt)) / 1000))
       // v71: met retry. Een verloren call_log betekent verloren beltijd en dus
       // een verkeerde uitbetaling, dus dit mag niet stilletjes wegvallen.
+      // v166: id zelf maken, zodat "Ongedaan maken" precies deze rij kan terugdraaien
+      const id = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : null
       const { error } = await metRetry(() => supabase.from('call_logs').insert({
+        ...(id ? { id } : {}),
         agent_id: user.id,
         organization_id: profile?.organization_id ?? null,
         lead_id: currentLead.id,
@@ -318,7 +324,7 @@ export function useLeads() {
         custom_disposition_id: customDispositionId || null
       }))
       if (error) throw error
-      return { ok: true }
+      return { ok: true, id }
     } catch (err) {
       // Call logging mag de dispositie-flow nooit blokkeren: de status op de
       // lead is belangrijker voor de wachtrij. We melden het wel, zodat de
@@ -504,8 +510,26 @@ export function useLeads() {
       logAppError('afboeken.fetchLeads', err, { leadId })
     }
 
+    // v166: snelle afboekingen kunnen 3 minuten lang terug (RPC afboeking_terugdraaien).
+    // We geven de oude stand mee; de database controleert zelf wat er mag.
+    const terug = TERUGDRAAIBAAR.includes(dispositionType) && logResultaat?.ok && logResultaat?.id
+      ? {
+          callLogId: logResultaat.id,
+          leadId,
+          lead: {
+            status: currentLead.status,
+            next_contact_date: currentLead.next_contact_date,
+            notes: currentLead.notes,
+            assigned_to: currentLead.assigned_to,
+            contact_attempts: currentLead.contact_attempts,
+            geen_gehoor_reeks: currentLead.geen_gehoor_reeks,
+          },
+        }
+      : null
+
     return {
       ok: true,
+      terug,
       // de afboeking staat, maar de beltijd van dit gesprek is niet vastgelegd
       waarschuwing: logResultaat?.ok === false
         ? 'Afboeking opgeslagen, maar de beltijd van dit gesprek is niet vastgelegd.'
