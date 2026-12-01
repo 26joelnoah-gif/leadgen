@@ -180,3 +180,44 @@ end $$;
 revoke execute on function public.klant_match(text,text,text,text) from authenticated;
 revoke execute on function public.klanten_leads_bijwerken() from anon, public, authenticated;
 revoke execute on function public.leads_klant_koppelen() from anon, public, authenticated;
+
+-- v162c: een klant-lead is ALLEEN zichtbaar en aan te passen voor admin.
+-- Import door een niet-admin: een rij die bij een klant past wordt overgeslagen
+-- (anders faalt insert().select() op de hele batch door RLS).
+alter policy leads_select on public.leads using (
+  (NOT (organization_id IS DISTINCT FROM (SELECT my_org_id())))
+  AND (klant_id IS NULL OR (SELECT is_admin()))
+  AND ((SELECT is_admin())
+    OR (assigned_to = (SELECT auth.uid()))
+    OR (created_by = (SELECT auth.uid()))
+    OR (appointment_by = (SELECT auth.uid()))
+    OR (lead_list_id = ANY ((SELECT my_managed_list_ids())::uuid[]))
+    OR ((lead_list_id = ANY ((SELECT my_list_ids())::uuid[]))
+        AND ((NOT (lead_list_id = ANY ((SELECT am_list_ids())::uuid[]))) OR (assigned_to IS NULL))))
+);
+alter policy leads_update on public.leads using (
+  (NOT (organization_id IS DISTINCT FROM (SELECT my_org_id())))
+  AND (klant_id IS NULL OR (SELECT is_admin()))
+  AND ((SELECT is_admin())
+    OR (assigned_to = (SELECT auth.uid()))
+    OR (created_by = (SELECT auth.uid()))
+    OR (lead_list_id = ANY ((SELECT my_managed_list_ids())::uuid[]))
+    OR ((lead_list_id = ANY ((SELECT my_list_ids())::uuid[]))
+        AND ((NOT (lead_list_id = ANY ((SELECT am_list_ids())::uuid[]))) OR (assigned_to IS NULL))))
+);
+
+create or replace function public.leads_klant_koppelen()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare v uuid;
+begin
+  if public.lead_is_recruitment(new.lead_list_id) then return new; end if;
+  v := public.klant_match(new.name, new.phone, new.email, new.website);
+  if v is not null then
+    if tg_op = 'INSERT' and auth.uid() is not null and not public.is_admin() then
+      return null;
+    end if;
+    new.klant_id := v;
+  end if;
+  return new;
+end $$;
+revoke execute on function public.leads_klant_koppelen() from anon, public, authenticated;

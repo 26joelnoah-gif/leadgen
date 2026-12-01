@@ -1438,6 +1438,11 @@ Twee-zijdig platform:
      bron 'beller', koppelt, melding type klant_gemeld naar admins).
   5. Admin > Klanten (KlantenOverzicht): toevoegen, wijzigen, verwijderen
      (2x klikken), filter "Gemeld door bellers".
+  6. (v162c) RLS leads_select/leads_update: een lead met klant_id is ALLEEN
+     voor admin zichtbaar en aan te passen (ook niet voor manager, accountmanager
+     of de beller die de afspraak maakte; die ziet hem ook niet meer in Mijn
+     afspraken). Import door een niet-admin slaat een rij die bij een klant past
+     over (trigger geeft null terug), zodat de batch niet faalt.
   REGEL: een deal die buiten ReachConnect gesloten wordt, komt dezelfde dag in
   Admin > Klanten. klant_match is niet aanroepbaar door gebruikers.
   Ook 01-12: Omar is geen admin meer maar manager van PROSELL + can_create_users.
