@@ -1053,6 +1053,28 @@ export default function Admin() {
                           <span className="text-muted font-bold uppercase tracking-widest text-[10px]">Agenda + Mijn afspraken tonen</span>
                        </label>
                      )}
+                     {u.id !== user.id && u.role === 'manager' && (
+                       // v167: extra beheer voor een manager. Payouts en Klanten
+                       // waren alleen admin; RLS kijkt naar dezelfde vinkjes.
+                       <>
+                         <label className="mt-2 flex items-center gap-2 cursor-pointer select-none" style={{ fontSize: '0.72rem' }}>
+                            <input
+                               type="checkbox"
+                               checked={u.can_view_payouts === true}
+                               onChange={e => handleUpdateFlow(u.id, { can_view_payouts: e.target.checked })}
+                            />
+                            <span className="text-muted font-bold uppercase tracking-widest text-[10px]">Payouts beheren</span>
+                         </label>
+                         <label className="mt-2 flex items-center gap-2 cursor-pointer select-none" style={{ fontSize: '0.72rem' }}>
+                            <input
+                               type="checkbox"
+                               checked={u.can_manage_klanten === true}
+                               onChange={e => handleUpdateFlow(u.id, { can_manage_klanten: e.target.checked })}
+                            />
+                            <span className="text-muted font-bold uppercase tracking-widest text-[10px]">Klanten beheren</span>
+                         </label>
+                       </>
+                     )}
                      {u.role !== 'admin' && u.role !== 'manager' && (
                        // v152: werkwijze per medewerker (null = volg het project)
                        <label className="mt-2 flex items-center gap-2 select-none" style={{ fontSize: '0.72rem', flexWrap: 'wrap' }}>

@@ -956,7 +956,7 @@ export default function Manager() {
             )}
           </div>
         ) : activeTab === 'personeel' ? (
-          <PersoneelOverzicht canEarnings={isAdmin} isManager={!isAdmin} />
+          <PersoneelOverzicht canEarnings={isAdmin} isManager={!isAdmin} canDeactivate />
         ) : activeTab === 'flows' ? (
           <FlowSettingsEditor />
         ) : (

@@ -1550,3 +1550,30 @@ Twee-zijdig platform:
   Migratie: supabase/migrations/migration_v166b_afboeking_terugdraaien.sql. Het oude
   bestand migration_v150b_afboeking_terugdraaien.sql is achterhaald, niet draaien.
 
+
+- **MANAGER MET BIJNA-ADMINRECHTEN (v167, 2026-12-02, migratie toegepast):**
+  aanleiding: Omar (manager PROSELL) moet bijna alles kunnen, behalve
+  compliance, foutlogboek, onderhoudsmodus en verwijderen.
+  1. Sollicitanten: een manager ziet de sollicitanten van recruitment-projecten
+     waar hij in campaign_managers staat (useLeads 2d, alleen recruitment, zodat
+     andere manager-schermen niets anders tellen). Recruitment.jsx behandelt
+     een manager als admin (gepoolde weergave + lijstfilter). Menu-item
+     "Sollicitanten" voor elke manager. Omar is manager van beide
+     sollicitatieprojecten gemaakt.
+  2. Non-actief zetten: RPC public.account_actief_zetten(p_user, p_actief)
+     (admin of manager, niet jezelf, een manager niet bij admin/manager,
+     zelfde org; zet bij uitzetten leads_vrijgeven_van; log in
+     account_functie_log met van/naar 'actief'/'inactief'). Knop "Op
+     non-actief" / "Weer actief" (2 klikken) in /manager > Personeel
+     (PersoneelOverzicht prop canDeactivate). Verwijderen kan een manager niet.
+  3. Nieuwe vinkjes profiles.can_view_payouts en can_manage_klanten (Admin >
+     Team, alleen bij managers; guard_profile_privileges bewaakt ze). Helpers
+     public.mag_payouts() / mag_klanten(). RLS: payouts select/write en
+     klanten zijn open voor die vinkjes; leads_select/leads_update laten een
+     lead met klant_id ook zien aan mag_klanten(), maar alleen binnen de gewone
+     project-/lijsttoegang. Route /admin/payouts (PayoutsGate) en nieuwe pagina
+     /klanten (src/pages/Klanten.jsx, KlantenGate) + menu-items. payout_rules
+     schrijven blijft alleen admin.
+  4. Voor Omar ook gezet: can_view_agenda en can_manage_leads (bestond al),
+     can_create_users stond al aan, Rapportage had hij al als manager.
+  Migratie: supabase/migrations/migration_v167_manager_extra_rechten.sql.

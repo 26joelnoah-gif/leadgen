@@ -145,7 +145,11 @@ export default function Header({ onOpenSettings }) {
         ...(profile?.can_send_overeenkomsten === true ? [{ path: '/overeenkomsten', label: 'Verklaringen' }] : []), // v136
         ...(isManager ? [
           { path: '/manager', label: 'Mijn Projecten' },
-          { path: '/admin/reports', label: 'Rapportage' }
+          { path: '/admin/reports', label: 'Rapportage' },
+          // v167: manager ziet de sollicitanten van zijn recruitment-projecten
+          { path: '/recruitment', label: 'Sollicitanten' },
+          ...(profile?.can_view_payouts === true ? [{ path: '/admin/payouts', label: 'Payouts' }] : []),
+          ...(profile?.can_manage_klanten === true ? [{ path: '/klanten', label: 'Klanten' }] : []),
         ] : []),
       ]
 

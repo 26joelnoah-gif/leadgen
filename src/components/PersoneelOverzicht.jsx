@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Search, Download, Users, Wallet, MapPin, CheckCircle, LayoutGrid, List } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useToast } from './Toast'
+import { useAuth } from '../context/AuthContext'
 import PersonSelect, { roleLabel } from './PersonSelect'
 import { SOORTEN } from './Plaatsingen'
 import { exportToCSV } from '../utils/exportUtils'
@@ -53,8 +54,30 @@ const chip = { display: 'inline-flex', alignItems: 'center', gap: '4px', padding
 const th = { textAlign: 'left', padding: '8px 10px', fontSize: '0.68rem', textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-muted)', fontWeight: 800, whiteSpace: 'nowrap' }
 const td = { padding: '8px 10px', verticalAlign: 'middle', borderTop: '1px solid var(--border)', fontSize: '0.85rem' }
 
-export default function PersoneelOverzicht({ canEarnings = false, isManager = false }) {
+export default function PersoneelOverzicht({ canEarnings = false, isManager = false, canDeactivate = false }) {
   const toast = useToast()
+  const { user: ik } = useAuth()
+  // v167: admin/manager zet accounts op non-actief (nooit verwijderen).
+  // Een manager kan geen admin of manager uitzetten; jezelf ook niet.
+  const [actiefKlik, setActiefKlik] = useState(null) // id dat 1x is aangeklikt
+  const [actiefBezig, setActiefBezig] = useState(null)
+  async function zetActief(r) {
+    if (actiefKlik !== r.id) {
+      setActiefKlik(r.id)
+      setTimeout(() => setActiefKlik(k => (k === r.id ? null : k)), 5000)
+      return
+    }
+    setActiefKlik(null)
+    setActiefBezig(r.id)
+    const { data, error } = await supabase.rpc('account_actief_zetten', { p_user: r.id, p_actief: !r.actief })
+    setActiefBezig(null)
+    if (error) { toast(error.message, 'error'); return }
+    toast(r.actief
+      ? `${r.naam} staat op non-actief${data ? `, ${data} open leads terug in de lijst` : ''}.`
+      : `${r.naam} is weer actief.`, 'success')
+    setUsers(prev => prev.map(u => (u.id === r.id ? { ...u, is_active: !r.actief } : u)))
+  }
+  const magUitzetten = (r) => canDeactivate && r.id && r.id !== ik?.id && !['admin', 'manager'].includes(r.rol)
   const [weergave, setWeergave] = useState('personeel')
   const [users, setUsers] = useState([])
   const [projects, setProjects] = useState([])
@@ -193,6 +216,8 @@ function WieWerktWaar({ users, projects, projectenVan, plaatsingen, locById, use
       if (u.is_active === false && !ookGestopt) continue
       uit.push({
         key: `p:${u.id}`,
+        id: u.id,
+        rol: u.role,
         naam: u.full_name || u.email || 'Onbekend',
         functie: roleLabel(u.role),
         actief: u.is_active !== false,
@@ -319,7 +344,7 @@ function WieWerktWaar({ users, projects, projectenVan, plaatsingen, locById, use
         <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '720px' }}>
             <thead>
-              <tr><th style={th}>Naam</th><th style={th}>Functie</th><th style={th}>Projecten</th><th style={th}>Plek</th><th style={th}>Geplaatst door</th></tr>
+              <tr><th style={th}>Naam</th><th style={th}>Functie</th><th style={th}>Projecten</th><th style={th}>Plek</th><th style={th}>Geplaatst door</th>{canDeactivate && <th style={th}>Account</th>}</tr>
             </thead>
             <tbody>
               {zichtbaar.map(r => {
@@ -340,10 +365,26 @@ function WieWerktWaar({ users, projects, projectenVan, plaatsingen, locById, use
                     </td>
                     <td style={td}><Plek r={r} /></td>
                     <td style={td}>{rec?.full_name || <span className="text-muted">-</span>}</td>
+                    {canDeactivate && (
+                      <td style={{ ...td, whiteSpace: 'nowrap' }}>
+                        {magUitzetten(r) ? (
+                          <button
+                            className="btn btn-sm btn-outline"
+                            style={actiefKlik === r.id ? { background: 'var(--danger)', borderColor: 'var(--danger)', color: 'var(--text-on-accent)' } : undefined}
+                            disabled={actiefBezig === r.id}
+                            onClick={() => zetActief(r)}
+                          >
+                            {actiefBezig === r.id ? 'Bezig...'
+                              : actiefKlik === r.id ? 'Klik nog een keer'
+                              : r.actief ? 'Op non-actief' : 'Weer actief'}
+                          </button>
+                        ) : <span className="text-muted">-</span>}
+                      </td>
+                    )}
                   </tr>
                 )
               })}
-              {!zichtbaar.length && <tr><td style={{ ...td, textAlign: 'center', padding: '24px' }} colSpan={5} className="text-muted">Niemand gevonden.</td></tr>}
+              {!zichtbaar.length && <tr><td style={{ ...td, textAlign: 'center', padding: '24px' }} colSpan={canDeactivate ? 6 : 5} className="text-muted">Niemand gevonden.</td></tr>}
             </tbody>
           </table>
         </div>

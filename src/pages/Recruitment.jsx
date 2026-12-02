@@ -170,7 +170,8 @@ export default function Recruitment() {
   const [editForm, setEditForm] = useState(EMPTY_FORM)
   const [savingEdit, setSavingEdit] = useState(false)
 
-  const isAdmin = profile?.role === 'admin'
+  // v167: manager ziet (net als admin) alle sollicitatielijsten waar hij bij kan, gepoold
+  const isAdmin = profile?.role === 'admin' || profile?.role === 'manager'
   const [selectedListId, setSelectedListId] = useState('all')
 
   // De recruiter heeft precies één lijst nodig om in te werken: die met
@@ -616,7 +617,7 @@ export default function Recruitment() {
             </button>
             {/* v107: recruiter met het recht "Accounts aanmaken" maakt hier
                 direct een medewerkersaccount voor iemand die is aangenomen. */}
-            {!isAdmin && profile?.can_create_users === true && magAccountsAanmaken(profile) && (
+            {!isAdminRole && profile?.can_create_users === true && magAccountsAanmaken(profile) && (
               <button className="btn btn-outline btn-sm" onClick={() => setShowNewAccount(true)} title="Maak een medewerkersaccount aan voor een aangenomen sollicitant">
                 <UserPlus size={16} /> Nieuw account
               </button>

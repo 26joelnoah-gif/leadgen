@@ -20,6 +20,8 @@ function fmtHours(totalSeconds) {
 
 export default function Payouts() {
   const { profile } = useAuth()
+  // v167: admin of wie het vinkje Payouts heeft (profiles.can_view_payouts)
+  const magPayouts = profile?.role === 'admin' || profile?.can_view_payouts === true
   const [users, setUsers] = useState([])
   const [payouts, setPayouts] = useState({})
   const [leadCounts, setLeadCounts] = useState({}) // { userId: { [listId]: { deals, appointments, pendingAppointments } } }
@@ -586,7 +588,7 @@ export default function Payouts() {
                   </div>
 
                   {/* Actions - Admin Only */}
-                  {profile?.role === 'admin' && (
+                  {magPayouts && (
                     <div className="flex gap-2">
                       <button
                         onClick={() => toggleBillable(user.id)}
@@ -643,7 +645,7 @@ export default function Payouts() {
                   )}
 
                   {/* Admin Status Selector */}
-                  {profile?.role === 'admin' && payout && (
+                  {magPayouts && payout && (
                     <div className="mt-3 flex items-center gap-2">
                       <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Status:</span>
                       <select

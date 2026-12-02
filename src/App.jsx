@@ -45,6 +45,7 @@ const Kanban = laadPagina(() => import('./pages/Kanban'))
 const Telemetry = laadPagina(() => import('./pages/Telemetry'))
 const Foutlogboek = laadPagina(() => import('./pages/Foutlogboek'))
 const Payouts = laadPagina(() => import('./pages/Payouts'))
+const Klanten = laadPagina(() => import('./pages/Klanten')) // v167
 const LeadManagement = laadPagina(() => import('./pages/LeadManagement'))
 const Manager = laadPagina(() => import('./pages/Manager'))
 const Recruitment = laadPagina(() => import('./pages/Recruitment'))
@@ -166,6 +167,19 @@ function AgendaGate({ children }) {
   if (!profile) return children
   const mag = profile.role === 'admin' || profile.role === 'accountmanager' || profile.can_view_agenda === true
   return mag ? children : <Navigate to="/" replace />
+}
+
+// v167: Payouts en Klanten voor admin of wie het vinkje heeft
+// (profiles.can_view_payouts / can_manage_klanten). RLS doet hetzelfde.
+function PayoutsGate({ children }) {
+  const { profile } = useAuth()
+  if (!profile) return children
+  return profile.role === 'admin' || profile.can_view_payouts === true ? children : <Navigate to="/" replace />
+}
+function KlantenGate({ children }) {
+  const { profile } = useAuth()
+  if (!profile) return children
+  return profile.role === 'admin' || profile.can_manage_klanten === true ? children : <Navigate to="/" replace />
 }
 
 // v152: videocalls (keuren + meeting-link) - zelfde als de agenda, plus managers
@@ -458,8 +472,16 @@ function AppRoutes() {
       <Route
         path="/admin/payouts"
         element={
-          <ProtectedRoute requireAdmin>
-            <Payouts />
+          <ProtectedRoute requireAdmin allowManager>
+            <PayoutsGate><Payouts /></PayoutsGate>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/klanten"
+        element={
+          <ProtectedRoute requireAdmin allowManager>
+            <KlantenGate><Klanten /></KlantenGate>
           </ProtectedRoute>
         }
       />

@@ -137,10 +137,28 @@ export function useLeads() {
           amListIds = (amLists || []).filter(l => l.campaigns?.type === 'accountmanagement').map(l => l.id)
         }
 
+        // 2d. v167: manager ziet de sollicitanten van recruitment-projecten
+        // waar hij manager van is (campaign_managers). Alleen recruitment, zodat
+        // de andere manager-schermen niets anders gaan tellen.
+        let mgrRecruitListIds = []
+        if (profile?.role === 'manager') {
+          const { data: cm } = await supabase.from('campaign_managers').select('campaign_id').eq('manager_id', me)
+          const cIds = (cm || []).map(r => r.campaign_id)
+          if (cIds.length > 0) {
+            const { data: rl } = await supabase
+              .from('lead_lists')
+              .select('id, campaigns!inner(type)')
+              .in('campaign_id', cIds)
+              .eq('campaigns.type', 'recruitment')
+              .is('deleted_at', null)
+            mgrRecruitListIds = (rl || []).map(l => l.id)
+          }
+        }
+
         // 3. Build OR filter: assigned to me OR in my team's lists OR in my own lists
         let query = supabase.from('leads').select('*, lead_lists(assigned_team_id, campaigns(type))').is('deleted_at', null)
 
-        const visibleListIds = [...new Set([...teamListIds, ...ownListIds, ...amListIds])]
+        const visibleListIds = [...new Set([...teamListIds, ...ownListIds, ...amListIds, ...mgrRecruitListIds])]
         if (visibleListIds.length > 0) {
           query = query.or(`assigned_to.eq.${me},lead_list_id.in.(${visibleListIds.join(',')})`)
         } else {
