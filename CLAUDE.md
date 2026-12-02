@@ -1590,7 +1590,7 @@ Twee-zijdig platform:
      /accountmanagement heet Accountbeheer (botste met Klanten), Admin-tabs staan
      los in het menu via /admin?tab=... (Team, Personeel, Uitbetaling, Projecten,
      Klantenbestand, Live, Compliance, Nieuws). /admin zonder tab = Projecten actief.
-  3. Ingeklapte groep gaat open als je er een pagina uit gebruikt, of als je hem
+  3. Ingeklapt: Meer, Mensen (v168b) en Systeem. Een ingeklapte groep gaat open als je er een pagina uit gebruikt, of als je hem
      zelf openklapt (localStorage `reachconnect-menu-open`).
   4. Telefoon (<= 900px): hamburger + uitklapmenu zijn weg. Vaste balk onderin
      (`.onder-balk`) met 3 knoppen per rol (`balkItems`) + Meer; Meer opent een

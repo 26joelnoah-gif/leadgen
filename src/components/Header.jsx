@@ -169,7 +169,7 @@ export default function Header({ onOpenSettings }) {
 
   // Beheer voor de echte admin, ongeacht de werkmodus (v94-fix)
   const adminGroepen = isRealAdmin ? [
-    { titel: 'Mensen', items: [
+    { titel: 'Mensen', inklap: true, items: [ // v168b: standaard ingeklapt
       ...L('/admin?tab=medewerkers', 'Team'),
       ...L('/admin?tab=personeel', 'Personeel'),
       ...L('/recruitment', 'Sollicitanten'),
