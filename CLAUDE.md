@@ -1577,3 +1577,26 @@ Twee-zijdig platform:
   4. Voor Omar ook gezet: can_view_agenda en can_manage_leads (bestond al),
      can_create_users stond al aan, Rapportage had hij al als manager.
   Migratie: supabase/migrations/migration_v167_manager_extra_rechten.sql.
+
+- **MENU IN GROEPEN + TELEFOONBALK ONDERIN (v168, 2026-12-02, geen migratie):**
+  knoppenvoorstel stap 5/9. Alles in src/components/Header.jsx.
+  1. `rolGroepen` per rol: Beheer (alleen manager, bovenaan) / Werk / Overzicht /
+     Meer (ingeklapt). `adminGroepen` voor de echte admin (ongeacht werkmodus):
+     Mensen / Leads en klanten / Cijfers / Systeem (ingeklapt). `menuGroepen`
+     haalt dubbele paden weg (eerste plek wint) en lege groepen. De oude platte
+     `navLinks` + `adminLinks` zijn weg; `navLinks` bestaat nog als platte lijst
+     voor isActive.
+  2. Namen: TBA's heet Terugbellen, Dashboard heet Vandaag, Roosters heet Rooster,
+     /accountmanagement heet Accountbeheer (botste met Klanten), Admin-tabs staan
+     los in het menu via /admin?tab=... (Team, Personeel, Uitbetaling, Projecten,
+     Klantenbestand, Live, Compliance, Nieuws). /admin zonder tab = Projecten actief.
+  3. Ingeklapte groep gaat open als je er een pagina uit gebruikt, of als je hem
+     zelf openklapt (localStorage `reachconnect-menu-open`).
+  4. Telefoon (<= 900px): hamburger + uitklapmenu zijn weg. Vaste balk onderin
+     (`.onder-balk`) met 3 knoppen per rol (`balkItems`) + Meer; Meer opent een
+     blad met dezelfde groepen. Beller: Vandaag / Bellen (= handleWerkClick) /
+     Terugbellen. Verborgen tijdens bellen (isWorking).
+  5. MobileNav.jsx wordt nergens gebruikt (dode code), niet aanpassen.
+  REGEL: een nieuw menu-item = in de juiste groep van rolGroepen/adminGroepen
+  zetten, max 6 per groep, de rest in Meer of Systeem.
+

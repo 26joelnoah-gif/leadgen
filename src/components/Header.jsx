@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'
-import { Zap, Settings, LogOut, Phone, Menu, X, Sun, Moon, HelpCircle, Palette, Layers } from 'lucide-react'
+import { Zap, Settings, LogOut, Phone, Sun, Moon, HelpCircle, Palette, Layers, Home, Clock, Calendar, Video, Users, BarChart3, LayoutList, UserPlus, MapPin, MoreHorizontal, CalendarDays } from 'lucide-react'
 import { supabase } from '../lib/supabase' // v105
 import Logo from './Logo'
 import NotificationBell from './NotificationBell'
@@ -17,6 +17,25 @@ import { leesSkin, leesGlas, volgendeSkin } from '../lib/design' // v163
 // v140: tools die offertes maken; alleen dan staat Offertes in het menu
 const OFFERTE_TOOL_KEYS = ['offerte_bestelplatform', 'offerte_verduurzaming', 'offerte_vrij']
 
+// v168: icoon per knop in de telefoonbalk
+function BalkIcoon({ path }) {
+  const p = path.split('?')[0]
+  const q = path.split('?')[1] || ''
+  const I = q.includes('agenda') ? Calendar
+    : q.includes('plaatsingen') ? MapPin
+    : p === '/' ? Home
+    : p === '/tba' ? Clock
+    : p === '/agenda' ? Calendar
+    : p === '/videocalls' ? Video
+    : p === '/leads' ? LayoutList
+    : p === '/recruitment' ? UserPlus
+    : p === '/manager' ? Users
+    : p === '/admin/reports' ? BarChart3
+    : p === '/roosters' ? CalendarDays
+    : LayoutList
+  return <I size={20} aria-hidden="true" />
+}
+
 export default function Header({ onOpenSettings }) {
   const { user, profile, signOut, sessionCallCount, toggleWorkingMode, startWorkingWithList, isWorking, effectiveRole, setEffectiveRole, updateProfileLocal } = useAuth()
   const designToast = useToast() // v105
@@ -28,7 +47,6 @@ export default function Header({ onOpenSettings }) {
   // v87: de lijsten die deze medewerker mag bellen, om de knop "Werk" hieronder
   // altijd een lijst te laten kiezen voordat de belmodus opent.
   const { leadLists } = useLeadLists()
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   // v35: "Mijn account" (o.a. eigen wachtwoord wijzigen) - overal beschikbaar
   // via het tandwiel, ongeacht of een pagina zelf nog onOpenSettings gebruikt.
   const [showAccount, setShowAccount] = useState(false)
@@ -82,101 +100,147 @@ export default function Header({ onOpenSettings }) {
   // v140: Agenda en Mijn afspraken alleen met het vinkje "Agenda tonen"
   // (profiles.can_view_agenda, Admin > Team). Admin altijd.
   const canViewAgenda = isRealAdmin || profile?.can_view_agenda === true
-  // v61: planning en recruiter krijgen ook de tab Tools als een project van
-  // hen tools heeft (campaign_tools via hun team) - verder blijft hun nav klein.
-  const navLinks = isAanbrenger
-    ? [{ path: '/aanbrengen', label: 'Aanbrengen' }]
+  // v168: menu in vaste groepen per rol (knoppenvoorstel 01-12):
+  // Beheer (manager) / Werk / Overzicht / Meer, en voor de echte admin de
+  // beheerblokken Mensen / Leads en klanten / Cijfers / Systeem.
+  // Zelfde lijst voor de zijbalk (computer) en het Meer-blad (telefoon).
+  const L = (path, label, show = true) => (show ? [{ path, label }] : [])
+  const offerteEnTools = [...L('/offertes', 'Offertes', hasOfferteTool), ...L('/tools', 'Tools', hasTools)]
+  const rolGroepen = isAanbrenger
+    ? [{ titel: null, items: L('/aanbrengen', 'Aanbrengen') }]
     : isExtern
-    ? [{ path: '/tools', label: 'Tools' }]
+    ? [{ titel: null, items: L('/tools', 'Tools') }]
     : isPlanning
     ? [
-        { path: '/roosters', label: 'Roosters' },
-        ...(hasLeadBoard ? [{ path: '/leads', label: 'Leads' }] : []),
-        ...(hasTools ? [{ path: '/tools', label: 'Tools' }] : []),
+        { titel: 'Werk', items: L('/roosters', 'Rooster') },
+        { titel: 'Meer', inklap: true, items: [...L('/leads', 'Leads', hasLeadBoard), ...L('/tools', 'Tools', hasTools)] },
       ]
     : isRecruiter
     ? [
-        { path: '/recruitment', label: 'Sollicitanten' },
-        // v57: agenda met ingeplande gesprekken (zelfde pagina, ?view=agenda)
-        { path: '/recruitment?view=agenda', label: 'Agenda' },
-        // v58: referral-overzicht (zelfde pagina, ?view=referrals)
-        { path: '/recruitment?view=referrals', label: 'Referrals' },
-        // v153: wie werkt waar (callcenter, opdrachtgever, buitendienst)
-        { path: '/recruitment?view=plaatsingen', label: 'Plaatsingen' },
-        // v125: planning-accounts een functie geven (alleen met het recht "Accounts aanmaken")
-        ...(profile?.can_create_users === true ? [{ path: '/recruitment?view=accounts', label: 'Accounts' }] : []),
-        // v136: verklaringen versturen (alleen met het vinkje "Overeenkomsten versturen")
-        ...(profile?.can_send_overeenkomsten === true ? [{ path: '/overeenkomsten', label: 'Verklaringen' }] : []),
-        { path: '/tba', label: 'TBA\'s' },
-        { path: '/roosters', label: 'Roosters' },
-        ...(hasLeadBoard ? [{ path: '/leads', label: 'Leads' }] : []),
-        ...(hasTools ? [{ path: '/tools', label: 'Tools' }] : []),
+        { titel: 'Werk', items: [
+          ...L('/recruitment', 'Sollicitanten'),
+          ...L('/recruitment?view=agenda', 'Agenda'), // v57
+          ...L('/recruitment?view=plaatsingen', 'Plaatsingen'), // v153
+        ] },
+        { titel: 'Overzicht', items: [
+          ...L('/recruitment?view=referrals', 'Referrals'), // v58
+          ...L('/tba', 'Terugbellen'),
+          ...L('/roosters', 'Rooster'),
+        ] },
+        { titel: 'Meer', inklap: true, items: [
+          ...L('/recruitment?view=accounts', 'Accounts', profile?.can_create_users === true), // v125
+          ...L('/overeenkomsten', 'Verklaringen', profile?.can_send_overeenkomsten === true), // v136
+          ...L('/leads', 'Leads', hasLeadBoard),
+          ...L('/tools', 'Tools', hasTools),
+        ] },
       ]
     : isAccountmanager
     ? [
-        { path: '/leads', label: 'Leads' },
-        { path: '/agenda', label: 'Agenda' },
-        { path: '/videocalls', label: 'Videocalls' }, // v152
-        { path: '/tba', label: 'TBA\'s' },
-        ...(isRealAdmin ? [{ path: '/recruitment', label: 'Sollicitanten' }] : []),
-        { path: '/roosters', label: 'Roosters' },
-        // v112: status van de offertes (verstuurd, geopend, getekend)
-        ...(hasOfferteTool ? [{ path: '/offertes', label: 'Offertes' }] : []),
-        ...(hasTools ? [{ path: '/tools', label: 'Tools' }] : []),
+        { titel: 'Werk', items: [...L('/agenda', 'Agenda'), ...L('/leads', 'Leads'), ...L('/videocalls', 'Videocalls')] }, // v152
+        { titel: 'Overzicht', items: [...L('/offertes', 'Offertes', hasOfferteTool), ...L('/roosters', 'Rooster')] }, // v112
+        { titel: 'Meer', inklap: true, items: [...L('/tba', 'Terugbellen'), ...L('/tools', 'Tools', hasTools)] },
       ]
     : [
-        { path: '/', label: 'Dashboard' },
-        ...(hasAccountManagement ? [{ path: '/accountmanagement', label: 'Klanten' }] : []),
-        ...(hasLeadBoard ? [{ path: '/leads', label: 'Leads' }] : []),
-        ...(canViewAgenda ? [{ path: '/agenda', label: 'Agenda' }] : []),
-        ...(canViewAgenda || isManager ? [{ path: '/videocalls', label: 'Videocalls' }] : []), // v152
-        { path: '/tba', label: 'TBA\'s' },
-        ...(isRealAdmin ? [{ path: '/recruitment', label: 'Sollicitanten' }] : []),
-        // v110: wat is er gebeurd met de afspraken die ik heb ingepland
-        // v140: alleen met het vinkje "Agenda tonen"
-        ...(canViewAgenda ? [{ path: '/mijn-afspraken', label: 'Mijn afspraken' }] : []),
-        ...(canViewEarnings ? [{ path: '/earnings', label: 'Verdiensten' }] : []),
-        { path: '/roosters', label: 'Roosters' },
-        // v59: offerte-tool bestelplatform + overzicht eigen offertes
-        // v60: alleen zichtbaar als een project van jou tools heeft (campaign_tools)
-        // v112: status van de offertes (verstuurd, geopend, getekend)
-        ...(hasOfferteTool ? [{ path: '/offertes', label: 'Offertes' }] : []),
-        ...(hasTools ? [{ path: '/tools', label: 'Tools' }] : []),
-        ...(profile?.can_send_overeenkomsten === true ? [{ path: '/overeenkomsten', label: 'Verklaringen' }] : []), // v136
-        ...(isManager ? [
-          { path: '/manager', label: 'Mijn Projecten' },
-          { path: '/admin/reports', label: 'Rapportage' },
-          // v167: manager ziet de sollicitanten van zijn recruitment-projecten
-          { path: '/recruitment', label: 'Sollicitanten' },
-          ...(profile?.can_view_payouts === true ? [{ path: '/admin/payouts', label: 'Payouts' }] : []),
-          ...(profile?.can_manage_klanten === true ? [{ path: '/klanten', label: 'Klanten' }] : []),
-        ] : []),
+        ...(isManager ? [{ titel: 'Beheer', items: [
+          ...L('/manager', 'Mijn projecten'),
+          ...L('/admin/reports', 'Rapportage'),
+          ...L('/recruitment', 'Sollicitanten'), // v167
+          ...L('/admin/payouts', 'Payouts', profile?.can_view_payouts === true), // v167
+          ...L('/klanten', 'Klanten', profile?.can_manage_klanten === true), // v167
+        ] }] : []),
+        { titel: 'Werk', items: [
+          ...L('/', 'Vandaag'),
+          ...L('/leads', 'Leads', hasLeadBoard), // v62
+          ...L('/tba', 'Terugbellen'),
+          ...L('/agenda', 'Agenda', canViewAgenda), // v140
+          ...L('/videocalls', 'Videocalls', canViewAgenda || isManager), // v152
+          ...L('/accountmanagement', 'Accountbeheer', hasAccountManagement), // v68
+        ] },
+        { titel: 'Overzicht', items: [
+          ...L('/mijn-afspraken', 'Mijn afspraken', canViewAgenda), // v110
+          ...L('/earnings', 'Verdiensten', canViewEarnings), // v51
+          ...L('/roosters', 'Rooster'),
+        ] },
+        { titel: 'Meer', inklap: true, items: [
+          ...offerteEnTools, // v59/v60/v112
+          ...L('/overeenkomsten', 'Verklaringen', profile?.can_send_overeenkomsten === true), // v136
+        ] },
       ]
 
-  // Beheer-links in volgorde van dagelijks gebruik
-  // v94: Sollicitanten vooraan geplaatst zodat het altijd direct zichtbaar is
-  const adminLinks = [
-    { path: '/admin', label: 'Admin' },
-    { path: '/admin/management', label: 'Lead Beheer' },
-    { path: '/recruitment', label: 'Sollicitanten' },
-    { path: '/admin/reports', label: 'Rapportage' },
-    { path: '/admin/payouts', label: 'Payouts' },
-    { path: '/overeenkomsten', label: 'Verklaringen' }, // v136
-    { path: '/admin/telemetry', label: 'Telemetrie' },
-    { path: '/admin/fouten', label: 'Foutlogboek' },
-    { path: '/kanban', label: 'Kanban' },
-    ...(hasTools ? [] : [{ path: '/tools', label: 'Tools' }, { path: '/offertes', label: 'Offertes' }]),
-  ].filter(l => !navLinks.some(n => n.path === l.path)) // v103: niets dubbel in het menu (Sollicitanten stond er 2x)
+  // Beheer voor de echte admin, ongeacht de werkmodus (v94-fix)
+  const adminGroepen = isRealAdmin ? [
+    { titel: 'Mensen', items: [
+      ...L('/admin?tab=medewerkers', 'Team'),
+      ...L('/admin?tab=personeel', 'Personeel'),
+      ...L('/recruitment', 'Sollicitanten'),
+      ...L('/overeenkomsten', 'Verklaringen'), // v136
+      ...L('/admin?tab=verdiensten', 'Uitbetaling'),
+      ...L('/admin/payouts', 'Payouts'),
+    ] },
+    { titel: 'Leads en klanten', items: [
+      ...L('/admin?tab=data', 'Projecten'),
+      ...L('/admin/management', 'Lead beheer'),
+      ...L('/admin?tab=klanten', 'Klantenbestand'),
+    ] },
+    { titel: 'Cijfers', items: [
+      ...L('/admin/reports', 'Rapportage'),
+      ...L('/admin?tab=dashboard', 'Live'),
+    ] },
+    { titel: 'Systeem', inklap: true, items: [
+      ...L('/admin?tab=compliance', 'Compliance'),
+      ...L('/admin?tab=nieuws', 'Nieuws'),
+      ...L('/admin/telemetry', 'Telemetrie'),
+      ...L('/admin/fouten', 'Foutlogboek'),
+      ...L('/kanban', 'Kanban'),
+      ...(hasTools ? [] : [...L('/tools', 'Tools'), ...L('/offertes', 'Offertes')]),
+    ] },
+  ] : []
 
-  // Links met een query (bv. ?view=agenda) zijn alleen actief als die query
-  // ook echt in de URL staat; de kale variant is dan juist niet actief.
+  // Niets dubbel: de eerste plek wint (v103). Lege groepen vallen weg.
+  const menuGroepen = (() => {
+    const gezien = new Set()
+    return [...rolGroepen, ...adminGroepen]
+      .map(g => ({ ...g, items: g.items.filter(i => (gezien.has(i.path) ? false : (gezien.add(i.path), true))) }))
+      .filter(g => g.items.length > 0)
+  })()
+  const navLinks = menuGroepen.flatMap(g => g.items)
+
+  // Links met een query (?view=, ?tab=) zijn alleen actief als die query in de URL
+  // staat; de kale variant is dan juist niet actief. /admin zonder tab = Projecten.
   const isActive = (path) => {
     const [p, q] = path.split('?')
     if (location.pathname !== p) return false
-    if (q) return location.search.includes(q)
-    const sibling = [...navLinks, ...adminLinks].some(l => l.path.startsWith(`${p}?`) && location.search.includes(l.path.split('?')[1]))
+    if (q) {
+      if (q === 'tab=data' && !location.search.includes('tab=')) return true
+      return location.search.includes(q)
+    }
+    const sibling = navLinks.some(l => l.path.startsWith(`${p}?`) && location.search.includes(l.path.split('?')[1]))
     return !sibling
   }
+
+  // Ingeklapte groepen (Meer, Systeem): open als je er nu iets uit gebruikt,
+  // of als je hem zelf openklapte (onthouden in de browser).
+  const [openGroepen, setOpenGroepen] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('reachconnect-menu-open') || '{}') } catch { return {} }
+  })
+  const groepOpen = g => !g.inklap || openGroepen[g.titel] || g.items.some(i => isActive(i.path))
+  const wisselGroep = titel => setOpenGroepen(prev => {
+    const nieuw = { ...prev, [titel]: !prev[titel] }
+    try { localStorage.setItem('reachconnect-menu-open', JSON.stringify(nieuw)) } catch { /* privé-modus */ }
+    return nieuw
+  })
+
+  // v168: telefoon - vaste balk onderin met 3 knoppen + Meer
+  const [meerOpen, setMeerOpen] = useState(false)
+  useEffect(() => { setMeerOpen(false) }, [location.pathname, location.search])
+  const balkItems = (isAanbrenger || isExtern)
+    ? navLinks.slice(0, 1)
+    : isPlanning ? [{ path: '/roosters', label: 'Rooster' }, ...L('/leads', 'Leads', hasLeadBoard)]
+    : isRecruiter ? [{ path: '/recruitment', label: 'Sollicitanten' }, { path: '/recruitment?view=agenda', label: 'Agenda' }, { path: '/recruitment?view=plaatsingen', label: 'Plaatsingen' }]
+    : isAccountmanager ? [{ path: '/agenda', label: 'Agenda' }, { path: '/leads', label: 'Leads' }, { path: '/videocalls', label: 'Videocalls' }]
+    : isManager ? [{ path: '/', label: 'Vandaag' }, { path: '/manager', label: 'Team' }, { path: '/admin/reports', label: 'Rapportage' }]
+    : (isRealAdmin && activeRole === 'admin') ? [{ path: '/', label: 'Vandaag' }, ...L('/leads', 'Leads', hasLeadBoard), { path: '/admin/reports', label: 'Rapportage' }]
+    : [{ path: '/', label: 'Vandaag' }, { actie: 'bellen', label: isWorking ? 'Stoppen' : 'Bellen' }, { path: '/tba', label: 'Terugbellen' }]
 
   // Sidebar-navigatie links (v140: voor iedereen, Beheer-blok alleen voor de
   // echte admin, ongeacht de werkmodus). body-class zorgt dat de
@@ -195,57 +259,7 @@ export default function Header({ onOpenSettings }) {
         <div className="header-brand" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
           <Logo size="medium" />
           
-          <button 
-            className="mobile-menu-btn" 
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            style={{ background: 'none', border: 'none', color: 'var(--text-primary)', cursor: 'pointer', padding: '8px' }}
-          >
-            {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
-          </button>
         </div>
-
-        <nav
-          className={`nav ${mobileMenuOpen ? 'mobile-open' : ''} admin-has-sidebar`}
-          style={{
-            marginLeft: '16px',
-            flex: 1,
-            display: 'flex',
-            flexWrap: 'wrap',
-            rowGap: '4px',
-            gap: '3px',
-            minWidth: 0
-          }}
-        >
-          {navLinks.map(link => (
-            <Link
-              key={link.path}
-              to={link.path}
-              className={isActive(link.path) ? 'active' : ''}
-              style={{ padding: '6px 11px', fontSize: '0.84rem', whiteSpace: 'nowrap' }}
-              onClick={() => setMobileMenuOpen(false)}
-            >
-              {link.label}
-            </Link>
-          ))}
-          {/* v94-fix: het Beheer-menu (Sollicitanten, Rapportage, etc.) blijft altijd
-              zichtbaar voor de echte admin, ongeacht welke werkmodus (effectiveRole) actief
-              is. Eerder stond dit op isAdmin (= activeRole === 'admin'), waardoor het hele
-              menu verdween zodra admin naar Beller/Accountmanager schakelde - en dat bleef
-              hangen in localStorage, dus ook na een herlaad of nieuwe sessie. */}
-          {isRealAdmin && <span className="nav-divider" aria-hidden="true" />}
-          {isRealAdmin && adminLinks.map(link => (
-            <Link
-              key={link.path}
-              to={link.path}
-              className={isActive(link.path) ? 'active' : ''}
-              style={{ padding: '6px 11px', fontSize: '0.84rem', whiteSpace: 'nowrap' }}
-              onClick={() => setMobileMenuOpen(false)}
-            >
-              {link.label}
-            </Link>
-          ))}
-
-        </nav>
 
         <div className="header-actions" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
           {/* v94: Admin Rol-Switcher Pill */}
@@ -427,29 +441,61 @@ export default function Header({ onOpenSettings }) {
         <div className="admin-sidebar-logo">
           <Logo size="small" />
         </div>
-        <nav className="admin-sidebar-nav">
-          {navLinks.map(link => (
-            <Link
-              key={link.path}
-              to={link.path}
-              className={isActive(link.path) ? 'active' : ''}
-            >
-              {link.label}
-            </Link>
-          ))}
-          {isRealAdmin && <div className="admin-sidebar-label">Beheer</div>}
-          {isRealAdmin && adminLinks.map(link => (
-            <Link
-              key={link.path}
-              to={link.path}
-              className={isActive(link.path) ? 'active' : ''}
-            >
-              {link.label}
-            </Link>
+        <nav className="admin-sidebar-nav" aria-label="Menu">
+          {menuGroepen.map(g => (
+            <div key={g.titel || 'menu'} className="menu-groep">
+              {g.titel && (g.inklap ? (
+                <button type="button" className="admin-sidebar-label menu-groep-knop" aria-expanded={groepOpen(g)} onClick={() => wisselGroep(g.titel)}>
+                  {g.titel} <span aria-hidden="true">{groepOpen(g) ? '▾' : '▸'}</span>
+                </button>
+              ) : (
+                <div className="admin-sidebar-label">{g.titel}</div>
+              ))}
+              {groepOpen(g) && g.items.map(link => (
+                <Link key={link.path} to={link.path} className={isActive(link.path) ? 'active' : ''}>
+                  {link.label}
+                </Link>
+              ))}
+            </div>
           ))}
         </nav>
       </aside>
     )}
+
+      {/* v168: telefoon - balk onderin met 3 knoppen + Meer (verborgen tijdens bellen) */}
+      {!isWorking && (
+        <nav className="onder-balk" aria-label="Menu telefoon">
+          {balkItems.map(item => item.actie === 'bellen' ? (
+            <button key="bellen" type="button" className="onder-knop is-bellen" onClick={handleWerkClick}>
+              <Phone size={20} aria-hidden="true" /><span>{item.label}</span>
+            </button>
+          ) : (
+            <Link key={item.path} to={item.path} className={`onder-knop${isActive(item.path) && !meerOpen ? ' active' : ''}`}>
+              <BalkIcoon path={item.path} /><span>{item.label}</span>
+            </Link>
+          ))}
+          <button type="button" className={`onder-knop${meerOpen ? ' active' : ''}`} aria-expanded={meerOpen} onClick={() => setMeerOpen(v => !v)}>
+            <MoreHorizontal size={20} aria-hidden="true" /><span>Meer</span>
+          </button>
+        </nav>
+      )}
+      {meerOpen && !isWorking && (
+        <div className="meer-blad-achter" onClick={() => setMeerOpen(false)}>
+          <div className="meer-blad" role="dialog" aria-label="Meer" onClick={e => e.stopPropagation()}>
+            <span className="meer-blad-greep" aria-hidden="true" />
+            {menuGroepen.map(g => (
+              <div key={g.titel || 'menu'} className="meer-groep">
+                {g.titel && <div className="meer-groep-titel">{g.titel}</div>}
+                {g.items.map(link => (
+                  <Link key={link.path} to={link.path} className={`meer-link${isActive(link.path) ? ' active' : ''}`}>
+                    {link.label}
+                  </Link>
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <AccountSettingsModal isOpen={showAccount} onClose={() => setShowAccount(false)} profile={profile} />
       <style>{`
@@ -509,6 +555,52 @@ export default function Header({ onOpenSettings }) {
           .nav-divider { display: none; }
           .hide-mobile { display: none; } 
           .header-actions { justify-content: space-between; overflow-x: auto; padding-bottom: 8px; }
+        }
+
+        /* ===== v168: menugroepen in de zijbalk ===== */
+        .menu-groep { display: flex; flex-direction: column; gap: 2px; }
+        .menu-groep:first-child .admin-sidebar-label { margin-top: 2px; }
+        .menu-groep-knop {
+          background: none; border: 0; cursor: pointer; text-align: left;
+          display: flex; justify-content: space-between; align-items: center; width: calc(100% - 24px);
+          font-family: inherit;
+        }
+        .menu-groep-knop:hover { color: var(--text-primary); }
+
+        /* ===== v168: telefoon - balk onderin + Meer-blad ===== */
+        .onder-balk, .meer-blad-achter { display: none; }
+        @media (max-width: 900px) {
+          body.has-admin-sidebar { padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px)); }
+          .onder-balk {
+            display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+            position: fixed; left: 0; right: 0; bottom: 0; z-index: 1002;
+            padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
+            background: var(--bg-surface); border-top: 1px solid var(--border);
+          }
+          .onder-knop {
+            display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+            min-height: 52px; border-radius: 12px; border: 0; background: none; cursor: pointer;
+            color: var(--text-muted); font: 600 0.7rem/1.1 inherit; text-decoration: none; font-family: inherit;
+          }
+          .onder-knop.active { color: var(--accent); background: var(--accent-soft); }
+          .onder-knop.is-bellen { color: var(--text-on-accent); background: var(--accent); }
+          .meer-blad-achter {
+            display: flex; align-items: flex-end; position: fixed; inset: 0; z-index: 1003;
+            background: rgba(0, 0, 0, 0.45);
+          }
+          .meer-blad {
+            width: 100%; max-height: 78vh; overflow-y: auto; box-sizing: border-box;
+            padding: 10px 14px calc(84px + env(safe-area-inset-bottom, 0px));
+            background: var(--bg-card); border-radius: 20px 20px 0 0; border-top: 1px solid var(--border-strong);
+          }
+          .meer-blad-greep { display: block; width: 40px; height: 4px; border-radius: 4px; background: var(--border-strong); margin: 0 auto 8px; }
+          .meer-groep { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+          .meer-groep-titel { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin: 6px 4px 2px; }
+          .meer-link {
+            display: flex; align-items: center; min-height: 46px; padding: 0 14px; border-radius: 12px;
+            background: var(--bg-elevated); color: var(--text-primary); text-decoration: none; font-weight: 500;
+          }
+          .meer-link.active { color: var(--accent); background: var(--accent-soft); }
         }
       `}</style>
     </>
