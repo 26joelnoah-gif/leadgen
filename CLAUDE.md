@@ -1599,4 +1599,11 @@ Twee-zijdig platform:
   5. MobileNav.jsx wordt nergens gebruikt (dode code), niet aanpassen.
   REGEL: een nieuw menu-item = in de juiste groep van rolGroepen/adminGroepen
   zetten, max 6 per groep, de rest in Meer of Systeem.
+  v168c (2026-12-02): admin-menu simpeler. In werkmodus Admin (`adminModusGroepen`):
+  Werk open (Vandaag, Leads, Agenda), daaronder ingeklapt Mensen (Team,
+  Sollicitanten, Personeel, Verklaringen, Uitbetaling = /admin/payouts), Leads en
+  cijfers (Projecten, Lead beheer, Klanten, Rapportage, Live) en Meer (alle overige
+  pagina's, incl. Tarieven = /admin?tab=verdiensten, Compliance, Nieuws, Telemetrie,
+  Foutlogboek, Kanban). In werkmodus Beller/Accountmanager: menu van die rol +
+  Mensen / Leads en cijfers / Systeem ingeklapt.
 

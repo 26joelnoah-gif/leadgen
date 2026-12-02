@@ -167,39 +167,56 @@ export default function Header({ onOpenSettings }) {
         ] },
       ]
 
-  // Beheer voor de echte admin, ongeacht de werkmodus (v94-fix)
-  const adminGroepen = isRealAdmin ? [
-    { titel: 'Mensen', inklap: true, items: [ // v168b: standaard ingeklapt
-      ...L('/admin?tab=medewerkers', 'Team'),
-      ...L('/admin?tab=personeel', 'Personeel'),
-      ...L('/recruitment', 'Sollicitanten'),
-      ...L('/overeenkomsten', 'Verklaringen'), // v136
-      ...L('/admin?tab=verdiensten', 'Uitbetaling'),
-      ...L('/admin/payouts', 'Payouts'),
+  // Beheer voor de echte admin, ongeacht de werkmodus (v94-fix).
+  // v168c: simpeler - 3 ingeklapte kopjes, max 5 per kopje.
+  const beheerMensen = { titel: 'Mensen', inklap: true, items: [
+    ...L('/admin?tab=medewerkers', 'Team'),
+    ...L('/recruitment', 'Sollicitanten'),
+    ...L('/admin?tab=personeel', 'Personeel'),
+    ...L('/overeenkomsten', 'Verklaringen'), // v136
+    ...L('/admin/payouts', 'Uitbetaling'),
+  ] }
+  const beheerLeads = { titel: 'Leads en cijfers', inklap: true, items: [
+    ...L('/admin?tab=data', 'Projecten'),
+    ...L('/admin/management', 'Lead beheer'),
+    ...L('/admin?tab=klanten', 'Klanten'),
+    ...L('/admin/reports', 'Rapportage'),
+    ...L('/admin?tab=dashboard', 'Live'),
+  ] }
+  const beheerOverig = [
+    ...L('/admin?tab=verdiensten', 'Tarieven'),
+    ...L('/admin?tab=compliance', 'Compliance'),
+    ...L('/admin?tab=nieuws', 'Nieuws'),
+    ...L('/admin/telemetry', 'Telemetrie'),
+    ...L('/admin/fouten', 'Foutlogboek'),
+    ...L('/kanban', 'Kanban'),
+  ]
+  // Admin in werkmodus Admin: alleen Werk open, de rest ingeklapt
+  const adminModusGroepen = [
+    { titel: 'Werk', items: [...L('/', 'Vandaag'), ...L('/leads', 'Leads', hasLeadBoard), ...L('/agenda', 'Agenda')] },
+    beheerMensen,
+    beheerLeads,
+    { titel: 'Meer', inklap: true, items: [
+      ...L('/tba', 'Terugbellen'),
+      ...L('/videocalls', 'Videocalls'),
+      ...L('/mijn-afspraken', 'Mijn afspraken'),
+      ...L('/accountmanagement', 'Accountbeheer', hasAccountManagement),
+      ...L('/roosters', 'Rooster'),
+      ...L('/offertes', 'Offertes'),
+      ...L('/tools', 'Tools'),
+      ...beheerOverig,
     ] },
-    { titel: 'Leads en klanten', items: [
-      ...L('/admin?tab=data', 'Projecten'),
-      ...L('/admin/management', 'Lead beheer'),
-      ...L('/admin?tab=klanten', 'Klantenbestand'),
-    ] },
-    { titel: 'Cijfers', items: [
-      ...L('/admin/reports', 'Rapportage'),
-      ...L('/admin?tab=dashboard', 'Live'),
-    ] },
-    { titel: 'Systeem', inklap: true, items: [
-      ...L('/admin?tab=compliance', 'Compliance'),
-      ...L('/admin?tab=nieuws', 'Nieuws'),
-      ...L('/admin/telemetry', 'Telemetrie'),
-      ...L('/admin/fouten', 'Foutlogboek'),
-      ...L('/kanban', 'Kanban'),
-      ...(hasTools ? [] : [...L('/tools', 'Tools'), ...L('/offertes', 'Offertes')]),
-    ] },
-  ] : []
+  ]
+  // Admin in werkmodus Beller/Accountmanager: menu van die rol + beheer ingeklapt
+  const adminGroepen = isRealAdmin
+    ? [beheerMensen, beheerLeads, { titel: 'Systeem', inklap: true, items: beheerOverig }]
+    : []
+  const menuBron = (isRealAdmin && isAdmin) ? adminModusGroepen : [...rolGroepen, ...adminGroepen]
 
   // Niets dubbel: de eerste plek wint (v103). Lege groepen vallen weg.
   const menuGroepen = (() => {
     const gezien = new Set()
-    return [...rolGroepen, ...adminGroepen]
+    return menuBron
       .map(g => ({ ...g, items: g.items.filter(i => (gezien.has(i.path) ? false : (gezien.add(i.path), true))) }))
       .filter(g => g.items.length > 0)
   })()
