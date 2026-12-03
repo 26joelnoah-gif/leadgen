@@ -63,8 +63,9 @@ export default function BelHero({ lead, magBellen, isMobile, kopieKnop, acties }
         </div>
 
         <div className="bh-knoppen">
-          {!isMobile && magBellen && lead.phone && (
-            <a href={`tel:${lead.phone}`} className="bh-bel"><Phone size={18} aria-hidden="true" /> Bellen</a>
+          {/* v171: ook op de telefoon, over de hele breedte en altijd in beeld */}
+          {magBellen && lead.phone && (
+            <a href={`tel:${lead.phone}`} className={`bh-bel${isMobile ? ' is-breed' : ''}`}><Phone size={18} aria-hidden="true" /> Bellen</a>
           )}
           {lead.email && <a href={`mailto:${lead.email}`} className="bh-knop" title={lead.email}><Mail size={15} aria-hidden="true" /> Mail</a>}
           {adres && (

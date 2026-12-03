@@ -105,3 +105,14 @@ export function tomorrowAt(hour = 10) {
 export function inHours(h) {
   return new Date(Date.now() + h * 3600000).toISOString()
 }
+
+// v172: een terugbelafspraak is openbaar als hij vrij is (van niemand, bv.
+// vrijgegeven door opvolgingen_vrijgeven of na een gestopte beller) of als hij
+// meer dan 24 uur te laat is. Openbaar = iedereen in het project mag hem bellen.
+export const TBA_OPENBAAR_NA_MS = 24 * 60 * 60 * 1000
+export function isOpenbareTba(lead, now = Date.now()) {
+  if (!lead || lead.status !== 'terugbelafspraak') return false
+  if (!lead.assigned_to) return true
+  if (!lead.next_contact_date) return false
+  return now - new Date(lead.next_contact_date).getTime() > TBA_OPENBAAR_NA_MS
+}

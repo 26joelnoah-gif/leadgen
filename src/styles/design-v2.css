@@ -298,8 +298,17 @@
 .bh-knop:hover { background: var(--bg-elevated); }
 .bh-knoppen .btn { height: 38px; border-radius: 10px; }
 @media (max-width: 1023px) {
-  .bh { padding: 10px 12px 0; }
-  .bh-kaart { padding: 14px; }
+  .bh { padding: 8px 10px 0; gap: 6px; }
+  .bh-kaart { padding: 10px 12px; }
+  /* v171: telefoon - belknop over de hele breedte, overige knoppen op 1 rij (vegen) */
+  .bh-reden { padding: 6px 10px; font-size: 0.8rem; }
+  .bh-rij { gap: 4px 12px; }
+  .bh-sub { font-size: 0.85rem; margin-top: 2px; }
+  .bh-knoppen { flex-wrap: nowrap; overflow-x: auto; margin-top: 10px; padding-bottom: 2px; scrollbar-width: none; }
+  .bh-knoppen::-webkit-scrollbar { display: none; }
+  .bh-knoppen > * { flex: 0 0 auto; }
+  .bh-knoppen .bh-spacer { display: none; }
+  .bh-bel.is-breed { position: sticky; left: 0; z-index: 1; height: 44px; padding: 0 18px; }
   .bh-naam { font-size: 1.3rem; }
   .bh-tel { font-size: 1.2rem; }
 }

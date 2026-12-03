@@ -640,3 +640,44 @@
 .uur-balk.is-goed { background: var(--success); }
 .uur-balk.is-nu { outline: 2px solid var(--text-primary); outline-offset: 2px; }
 .uur-labels { display: grid; gap: 6px; margin-top: 6px; font-size: 0.7rem; color: var(--text-secondary); text-align: center; font-variant-numeric: tabular-nums; }
+
+/* v171: belscherm - het middendeel scrollt als 1 geheel; blokken krimpen niet onder hun inhoud */
+.wi-midden > * { flex-shrink: 0; }
+.wi-midden { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+
+/* v172: pagina Terugbellen (/tba) - eigen en openbare terugbelafspraken per project */
+.tb-page { min-height: 100vh; padding-bottom: 96px; }
+.tb-balk { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 12px; }
+.tb-zoek { position: relative; flex: 1 1 240px; min-width: 0; }
+.tb-zoek svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; }
+.tb-zoek input { width: 100%; padding-left: 36px; }
+.tb-projecten { margin-bottom: 16px; }
+.tb-fout { display: flex; align-items: center; gap: 8px; padding: 10px 14px; margin-bottom: 12px; border-radius: 10px; border: 1px solid var(--danger); color: var(--danger); font-size: 0.85rem; font-weight: 600; }
+.tb-groep { margin-bottom: 24px; }
+.tb-groep-kop { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 0.95rem; font-weight: 800; color: var(--text-primary); }
+.tb-groep-kop span { padding: 1px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+.tb-lijst { display: flex; flex-direction: column; gap: 10px; }
+.tb-kaart { display: flex; align-items: center; gap: 16px; padding: 14px 16px; border-left: 3px solid var(--accent); }
+.tb-kaart.is-telaat { border-left-color: var(--danger); }
+.tb-tijd { display: flex; align-items: flex-start; gap: 8px; width: 210px; flex-shrink: 0; color: var(--text-secondary); }
+.tb-tijd svg { margin-top: 3px; flex-shrink: 0; }
+.tb-tijd strong { display: block; color: var(--text-primary); font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+.tb-tijd span { display: block; font-size: 0.75rem; }
+.tb-kaart.is-telaat .tb-tijd span { color: var(--danger); font-weight: 700; }
+.tb-info { flex: 1; min-width: 0; }
+.tb-info h3 { margin: 0 0 4px; font-size: 1rem; overflow-wrap: anywhere; }
+.tb-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: 0.82rem; color: var(--text-secondary); }
+.tb-meta a { display: inline-flex; align-items: center; gap: 5px; color: var(--text-secondary); text-decoration: none; font-weight: 600; }
+.tb-meta a:hover { color: var(--accent); }
+.tb-chip { padding: 2px 9px; border-radius: 999px; font-size: 0.72rem; font-weight: 800; border: 1px solid var(--border); }
+.tb-chip.is-vrij { color: var(--success); border-color: var(--success); }
+.tb-chip.is-collega { color: var(--warning); border-color: var(--warning); }
+.tb-chip.is-mij { color: var(--info); border-color: var(--info); }
+.tb-bel { flex-shrink: 0; min-height: 44px; font-weight: 800; }
+@media (max-width: 768px) {
+  .tb-kaart { flex-direction: column; align-items: stretch; gap: 10px; }
+  .tb-tijd { width: auto; }
+  .tb-bel { width: 100%; justify-content: center; white-space: normal; }
+}
+.lvl-tba { display: inline-flex; align-items: center; gap: 7px; margin-top: 16px; font-size: 0.85rem; font-weight: 700; color: var(--accent); text-decoration: none; }
+.lvl-tba:hover { text-decoration: underline; }

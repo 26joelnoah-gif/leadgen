@@ -7,7 +7,20 @@ import { vulScript } from '../../content/settertool'
 // De kaart (state) leeft in WorkInterface, zodat hij bij het afboeken mee kan.
 // Teksten komen uit src/content/settertool.js.
 export default function SetterScript({ tool, kaart, setKaart, lead, setterNaam, isMobile }) {
-  const [open, setOpen] = useState(true)
+  // v171: onthoudt of het script open of dicht stond; op de telefoon standaard dicht
+  const [open, setOpenRuw] = useState(() => {
+    try {
+      const v = localStorage.getItem('reachconnect-setterscript-open')
+      if (v === '1') return true
+      if (v === '0') return false
+    } catch { /* geen opslag: standaard */ }
+    return !isMobile
+  })
+  const setOpen = (fn) => setOpenRuw(prev => {
+    const nieuw = typeof fn === 'function' ? fn(prev) : fn
+    try { localStorage.setItem('reachconnect-setterscript-open', nieuw ? '1' : '0') } catch { /* niet erg */ }
+    return nieuw
+  })
   const [stap, setStap] = useState(0)
   const [bezwaarOpen, setBezwaarOpen] = useState(null)
 

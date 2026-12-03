@@ -1643,3 +1643,61 @@ Twee-zijdig platform:
      opent LeadDetailModal; een lead die je niet meer mag zien (bv. klant_id,
      v162) geeft een nette melding.
   Migratie: supabase/migrations/migration_v170_terugbel_voor_collega.sql.
+
+- **RUSTIGER BELSCHERM, SCRIPT IN APART VENSTER, VRIJE MOMENTEN IN DE
+  AFSPRAAK-POPUP (v171, 2026-12-03, geen migratie):**
+  1. Belscherm scrollt als 1 geheel: alles tussen de kop (BelHero) en de
+     afboekknoppen zit in `<div className="wi-midden">` (meldingen, script-rij,
+     SetterScript en `<main>`). Voorheen stonden die blokken vast boven
+     `<main>` en bleef er op een laag scherm of telefoon geen ruimte over voor
+     contactkaart en notities. `.wi-midden > * { flex-shrink: 0 }` staat in
+     polish.css. REGEL: een nieuw blok in het belscherm komt IN wi-midden,
+     nooit als vast blok tussen kop en footer.
+  2. Script in apart venster: de link in de script-rij opent
+     `/briefing/<campaignId>?venster=1` als los venster (window.open, 560x860,
+     naam 'reachconnect-script'; lukt dat niet, dan een tabblad).
+     BriefingScript.jsx heeft daarvoor een leesweergave: geen Header, grote
+     tekst, knop "Aanpassen" naar de bestaande editor. Heeft het project een
+     settertool (campaigns.setter_tool), dan staat het hele script erbij
+     (SetterLees: alle stappen, haken, varianten, bezwaren; placeholders
+     blijven [..] staan). Zonder ?venster=1 is de pagina zoals voorheen.
+  3. SetterScript onthoudt open/dicht in localStorage
+     'reachconnect-setterscript-open'; op de telefoon standaard dicht.
+  4. Telefoon (v2): de belknop staat nu in BelHero (`.bh-bel.is-breed`), dus
+     altijd in beeld; de losse BEL-knop in `<main>` is er alleen nog in v1.
+     De overige knoppen in de kop staan op 1 rij die je opzij veegt.
+  5. Contactkaart (computer): lege extra-info-velden staan dicht achter
+     "+ Extra info toevoegen" (state extraOpen); gevulde velden blijven zichtbaar.
+  6. Afspraak inplannen: src/components/agenda/VrijeMomenten.jsx staat in de
+     afboek-popup onder accountmanager en soort. Rij met de komende 10
+     werkdagen (met "n vrij" of "vol") en daaronder de vrije tijden van die dag
+     (per 30 min, duur van de gekozen soort, WERKTIJDEN, MIN_VOORUIT_MIN,
+     afspraken + agenda_blocks). Link "Eerste vrije: ..." kiest met 1 klik.
+     Een klik vult alleen nextContactDate; de conflictcheck en de rest van de
+     afhandeling zijn ongewijzigd. Het datumveld blijft ("Gekozen moment (of
+     typ zelf)") en de knop "Zet in agenda" heet nu "Hele week"
+     (AgendaPickerModal). Nog NIET op het bord (LeadBoard) en niet in
+     AfspraakInplannenModal op /agenda; daar kan hetzelfde component in.
+
+- **OPENBARE TERUGBELAFSPRAKEN PER PROJECT, OOK VOOR BELLERS (v172,
+  2026-12-03, geen migratie):** pagina /tba (src/pages/TBAs.jsx) is opnieuw
+  gebouwd. Hij haalt zelf alle leads met status terugbelafspraak op (niet meer
+  via useLeads); de RLS van leads bepaalt wat je ziet, dus een beller ziet de
+  afspraken in de lijsten van zijn team.
+  1. Regel "openbaar" staat op 1 plek: isOpenbareTba() in src/lib/followUps.js
+     = vrij (assigned_to leeg, bv. na opvolgingen_vrijgeven v144 of een gestopte
+     beller v145) OF meer dan 24 uur te laat (TBA_OPENBAAR_NA_MS). Voorheen
+     telde alleen "24 uur te laat".
+  2. Tabbladen "Van mij" (eigen afspraken, ook als ze te laat zijn) en
+     "Openbaar". Filterknoppen per project met aantallen; bij "Alle projecten"
+     staat de lijst gegroepeerd per project. Tab en project staan in de URL
+     (?tab=openbaar&project=<id>). Heb je zelf niets staan en ligt er openbaar
+     werk, dan opent de pagina op Openbaar.
+  3. Per kaart: moment + hoe laat (relativeDue), naam, nummer, plaats, lijst en
+     een chip Vrij / Van <naam> / Van jou. "Bel nu" loopt via claim_lead. Een
+     afspraak van een collega vraagt een tweede klik ("overnemen van X") en gaat
+     dan met p_force, zodat beiden een melding krijgen (v75/v87).
+  4. LvlStart (bellers op lead voor lead) toont onder de startknop "n openbare
+     terugbelafspraken in dit project" met een link naar /tba voor dat project.
+  CSS: .tb-* en .lvl-tba in polish.css.
+  REGEL: wat een openbare terugbelafspraak is, vraag je aan isOpenbareTba().

@@ -2,10 +2,40 @@
 // (campaigns.werkwijze = 'lvl' of profiles.werkwijze = 'lvl'). Geen bord of
 // lijst om uit te kiezen: de beller drukt op Start bellen en krijgt steeds de
 // volgende lead uit de wachtrij (WorkInterface in belmodus, claim_next_lead).
-import { PhoneCall, ListOrdered } from 'lucide-react'
+// v172: onder de startknop staat hoeveel openbare terugbelafspraken er in dit
+// project liggen (vrij of meer dan 24 uur te laat), met een link naar /tba.
+import { useState, useEffect } from 'react'
+import { Link } from 'react-router-dom'
+import { PhoneCall, ListOrdered, Clock } from 'lucide-react'
+import { supabase } from '../lib/supabase'
+import { TBA_OPENBAAR_NA_MS } from '../lib/followUps'
+
+function useOpenbareTbas(projectId, isWorking) {
+  const [aantal, setAantal] = useState(0)
+  useEffect(() => {
+    if (!projectId) { setAantal(0); return }
+    let alive = true
+    const grens = new Date(Date.now() - TBA_OPENBAAR_NA_MS).toISOString()
+    supabase
+      .from('leads')
+      .select('id, lead_lists!inner(campaign_id)', { count: 'exact', head: true })
+      .eq('status', 'terugbelafspraak')
+      .is('deleted_at', null)
+      .eq('lead_lists.campaign_id', projectId)
+      .or(`assigned_to.is.null,next_contact_date.lt.${grens}`)
+      .then(({ count, error }) => {
+        if (!alive) return
+        if (error) { console.warn('Openbare terugbelafspraken tellen mislukt:', error.message); return }
+        setAantal(count || 0)
+      })
+    return () => { alive = false }
+  }, [projectId, isWorking])
+  return aantal
+}
 
 export default function LvlStart({ projects, projectId, onProject, lists, onStart, isWorking }) {
   const enkel = lists.length === 1
+  const openbaar = useOpenbareTbas(projectId, isWorking)
   return (
     <div style={{ maxWidth: 560, margin: '24px auto 0' }}>
       {projects.length > 1 && (
@@ -50,6 +80,12 @@ export default function LvlStart({ projects, projectId, onProject, lists, onStar
               </button>
             ))}
           </div>
+        )}
+        {openbaar > 0 && (
+          <Link to={`/tba?tab=openbaar&project=${projectId}`} className="lvl-tba">
+            <Clock size={15} />
+            {openbaar === 1 ? '1 openbare terugbelafspraak in dit project' : `${openbaar} openbare terugbelafspraken in dit project`}
+          </Link>
         )}
       </div>
     </div>

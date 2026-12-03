@@ -52,6 +52,7 @@ import { foutTekst } from '../lib/retry'
 import { logAppError } from '../lib/errorLog'
 import { APPOINTMENT_TYPES, DEFAULT_APPOINTMENT_TYPE, appointmentMinutes, appointmentLabel, duurTekst } from '../lib/appointmentConfig'
 import PersonSelect from './PersonSelect' // v102
+import VrijeMomenten from './agenda/VrijeMomenten' // v171
 import { dispositionKey } from '../lib/dispositions' // v104
 import { useSetterTool, legeKaart } from '../hooks/useSetterTool' // v159
 import SetterScript from './settertool/SetterScript' // v159
@@ -353,6 +354,8 @@ export default function WorkInterface() {
   const [tbaCollegas, setTbaCollegas] = useState([])
   const [tbaVoorId, setTbaVoorId] = useState('')
   const tbaVoorRef = useRef(null)
+  // v171: lege extra-info-velden staan dicht tot de beller ze nodig heeft
+  const [extraOpen, setExtraOpen] = useState(false)
 
   // Call tracking: wanneer kwam deze lead in beeld + teller van vandaag
   const leadStartRef = useRef(new Date().toISOString())
@@ -1420,6 +1423,11 @@ export default function WorkInterface() {
           </div>
           )}
 
+          {/* v171: alles tussen de kop en de afboekknoppen scrollt als 1 geheel.
+              Voorheen stonden meldingen, script en settertool vast boven <main>,
+              waardoor de contactkaart en notities op een laag scherm of telefoon
+              geen ruimte meer hadden. */}
+          <div className="wi-midden" style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
           {/* v65: open of getekende offerte van deze lead, live uit public.offertes
               v70: en hoe ver de bron komt met een verstuurde mail (lead_mail_status) */}
           {!isRecruitmentCampaign && (
@@ -1478,10 +1486,15 @@ export default function WorkInterface() {
                 })}
                 {briefingCampaignId && (
                   <a
-                    href={`/briefing/${briefingCampaignId}`}
+                    href={`/briefing/${briefingCampaignId}?venster=1`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    title="Script en projectinfo op een apart tabblad openen en zelf bewerken"
+                    title="Script in een apart venster openen, naast het belscherm"
+                    onClick={e => {
+                      // v171: klein los venster dat je naast het belscherm zet; lukt dat niet, dan een gewoon tabblad
+                      const w = window.open(`/briefing/${briefingCampaignId}?venster=1`, 'reachconnect-script', 'popup,width=560,height=860')
+                      if (w) { e.preventDefault(); w.focus() }
+                    }}
                     style={{
                       display: 'flex', alignItems: 'center', gap: '6px',
                       background: 'var(--bg-elevated)', color: 'var(--text-muted)',
@@ -1489,7 +1502,7 @@ export default function WorkInterface() {
                       fontWeight: 700, fontSize: '0.78rem', textDecoration: 'none', marginLeft: 'auto'
                     }}
                   >
-                    <ExternalLink size={13} /> Script bewerken (nieuw tabblad)
+                    <ExternalLink size={13} /> Script in apart venster
                   </a>
                 )}
               </div>
@@ -1512,12 +1525,13 @@ export default function WorkInterface() {
               lead={currentLead} setterNaam={profile?.full_name} isMobile={isMobile} />
           )}
 
-          <main style={{ flex: 1, minHeight: 0, padding: isMobile ? '12px' : '14px 24px', overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
+          <main style={{ flex: '1 0 auto', padding: isMobile ? '12px' : '14px 24px', display: 'flex', flexDirection: 'column' }}>
 
             {isMobile ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                {/* Mobiel: grote belknop bovenaan - opent direct de telefoon-app */}
-                {currentLead.phone && magBellen && (
+                {/* Mobiel: grote belknop bovenaan - opent direct de telefoon-app.
+                    v171: in v2 staat hij in de kop (BelHero), die blijft altijd in beeld. */}
+                {!isV2 && currentLead.phone && magBellen && (
                   <a
                     href={`tel:${currentLead.phone}`}
                     style={{
@@ -1682,7 +1696,7 @@ export default function WorkInterface() {
                   {/* v103: extra info in dezelfde kaart (was een los blok rechts) */}
                   <div style={{ padding: '0 14px 14px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                     <label style={{ fontSize: '0.65rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', borderTop: '1px solid var(--border)', paddingTop: 12 }}><StickyNote size={12} /> Extra informatie</label>
-                    {['extra_info1', 'extra_info2', 'extra_info3'].map((field, idx) => (
+                    {['extra_info1', 'extra_info2', 'extra_info3'].map((field, idx) => (extraOpen || (editableLead[field] || '').trim()) && (
                       <input
                         key={field}
                         type="text"
@@ -1694,6 +1708,11 @@ export default function WorkInterface() {
                         style={{ width: '100%', padding: '7px 10px', border: '1px solid var(--border)', borderRadius: '8px', background: 'var(--bg-elevated)', color: 'var(--text-primary)', fontSize: '0.9rem' }}
                       />
                     ))}
+                    {!extraOpen && ['extra_info1', 'extra_info2', 'extra_info3'].some(f => !(editableLead[f] || '').trim()) && (
+                      <button type="button" className="wi-quick-btn" onClick={() => setExtraOpen(true)} style={{ alignSelf: 'flex-start' }}>
+                        + Extra info toevoegen
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -1727,6 +1746,7 @@ export default function WorkInterface() {
               </div>
             )}
           </main>
+          </div>
 
           {/* Action Bar (Footer) */}
           {terugdraai && (
@@ -2014,8 +2034,18 @@ export default function WorkInterface() {
                             </div>
                           </div>
                         )}
+                        {/* v171: eerst de accountmanager, dan meteen zijn vrije dagen en tijden */}
+                        {selectedDisposition === 'afspraak_gemaakt' && appointmentSchedulingEnabled && !isRecruitmentCampaign && accountmanagers.length > 0 && selectedAmId && (
+                          <VrijeMomenten
+                            amId={selectedAmId}
+                            type={appointmentType}
+                            value={nextContactDate}
+                            excludeLeadId={currentLead.id}
+                            onPick={d => setNextContactDate(toDatetimeLocalValue(d))}
+                          />
+                        )}
                         <label style={{ display: 'block', color: 'var(--text-muted)', marginBottom: '8px', fontSize: '0.9rem' }}>
-                          {selectedDisposition === 'afspraak_gemaakt' ? (isRecruitmentCampaign ? 'Wanneer is het gesprek?' : 'Wanneer is de afspraak?') : 'Wanneer moet er teruggebeld worden?'}
+                          {selectedDisposition === 'afspraak_gemaakt' ? (isRecruitmentCampaign ? 'Wanneer is het gesprek?' : (appointmentSchedulingEnabled && accountmanagers.length > 0 ? 'Gekozen moment (of typ zelf)' : 'Wanneer is de afspraak?')) : 'Wanneer moet er teruggebeld worden?'}
                           {selectedDisposition === 'afspraak_gemaakt' && appointmentSchedulingEnabled && !isRecruitmentCampaign && (
                             <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}> ({appointmentLabel(appointmentType)}, duurt {duurTekst(appointmentMinutes(appointmentType))})</span>
                           )}
@@ -2044,7 +2074,7 @@ export default function WorkInterface() {
                             }}
                           >
                             <CalendarClock size={16} />
-                            Zet in agenda
+                            Hele week
                           </button>
                         )}
                         </div>
