@@ -125,6 +125,7 @@ export default function Header({ onOpenSettings }) {
         { titel: 'Overzicht', items: [
           ...L('/recruitment?view=referrals', 'Referrals'), // v58
           ...L('/tba', 'Terugbellen'),
+          ...L('/belgeschiedenis', 'Belgeschiedenis'), // v170
           ...L('/roosters', 'Rooster'),
         ] },
         { titel: 'Meer', inklap: true, items: [
@@ -138,7 +139,7 @@ export default function Header({ onOpenSettings }) {
     ? [
         { titel: 'Werk', items: [...L('/agenda', 'Agenda'), ...L('/leads', 'Leads'), ...L('/videocalls', 'Videocalls')] }, // v152
         { titel: 'Overzicht', items: [...L('/offertes', 'Offertes', hasOfferteTool), ...L('/roosters', 'Rooster')] }, // v112
-        { titel: 'Meer', inklap: true, items: [...L('/tba', 'Terugbellen'), ...L('/tools', 'Tools', hasTools)] },
+        { titel: 'Meer', inklap: true, items: [...L('/tba', 'Terugbellen'), ...L('/belgeschiedenis', 'Belgeschiedenis'), ...L('/tools', 'Tools', hasTools)] },
       ]
     : [
         ...(isManager ? [{ titel: 'Beheer', items: [
@@ -157,6 +158,7 @@ export default function Header({ onOpenSettings }) {
           ...L('/accountmanagement', 'Accountbeheer', hasAccountManagement), // v68
         ] },
         { titel: 'Overzicht', items: [
+          ...L('/belgeschiedenis', 'Belgeschiedenis'), // v170
           ...L('/mijn-afspraken', 'Mijn afspraken', canViewAgenda), // v110
           ...L('/earnings', 'Verdiensten', canViewEarnings), // v51
           ...L('/roosters', 'Rooster'),
@@ -181,6 +183,7 @@ export default function Header({ onOpenSettings }) {
     ...L('/admin/management', 'Lead beheer'),
     ...L('/admin?tab=klanten', 'Klanten'),
     ...L('/admin/reports', 'Rapportage'),
+    ...L('/belgeschiedenis', 'Belgeschiedenis'), // v170
     ...L('/admin?tab=dashboard', 'Live'),
   ] }
   const beheerOverig = [

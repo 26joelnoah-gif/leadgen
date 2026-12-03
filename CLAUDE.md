@@ -1607,3 +1607,39 @@ Twee-zijdig platform:
   Foutlogboek, Kanban). In werkmodus Beller/Accountmanager: menu van die rol +
   Mensen / Leads en cijfers / Systeem ingeklapt.
 
+
+- **TERUGBELLEN VOOR EEN COLLEGA, SNELLE TIJDEN, BELGESCHIEDENIS (v170,
+  2026-12-03, migratie toegepast):**
+  1. Terugbelafspraak voor een collega: in de afboek-popup van
+     'terugbelafspraak' (WorkInterface) staat "Wie belt terug?" (PersonSelect,
+     leeg = "Ikzelf"). De lijst komt uit RPC `terugbel_collegas(p_lead)`:
+     actieve collega's die via team of campaign_managers aan het project van
+     de lead hangen, plus admins (geen planning/extern/aanbrenger). Na de
+     gewone afboeking roept submitDisposition RPC
+     `terugbel_voor_collega(p_lead, p_collega)` aan (security definer): alleen
+     als de laatste call_log van de lead jouw eigen terugbelafspraak van de
+     laatste 10 minuten is en de collega in terugbel_collegas staat. Zet
+     assigned_to op de collega (met de systeemvlag, zodat
+     leads_owner_on_status hem in bordprojecten niet terugzet op de beller) en
+     schrijft een melding (type `terugbel_voor_jou`). De notitie begint met
+     "Terugbellen door <naam>". Lukt de RPC niet, dan staat de afboeking er
+     wel en blijft de lead van de beller (rode melding). De call_log blijft
+     van de beller die het gesprek voerde. Nog NIET op het bord (LeadBoard
+     confirmDatePrompt), alleen in het belscherm.
+  2. Snelle tijden: bij 'terugbelafspraak' en 'later_bellen' staan onder het
+     datumveld de knoppen Morgen / Over 3 dagen / Over een week / Over 2 weken
+     / Over een maand (SNEL_TERUG + snelTerugMoment bovenin WorkInterface).
+     Ze vullen alleen nextContactDate; weekend schuift naar maandag. Status
+     blijft later_bellen met die opvolgdatum. Let op v144: in bordprojecten
+     geeft opvolgingen_vrijgeven de lead vrij als hij 2 werkdagen te laat is.
+  3. Pagina /belgeschiedenis (src/pages/Belgeschiedenis.jsx, menu
+     "Belgeschiedenis": Overzicht voor beller/manager/recruiter, Meer voor
+     accountmanager, "Leads en cijfers" voor admin). Leest call_logs
+     (gepagineerd per 200, 'teruggezet' niet): tijd, lead, nummer (bel-link +
+     kopieren), uitkomst, duur, notitie, bron-chip (Bord, Offerte, ...).
+     Beller ziet alleen zichzelf; admin/manager kiest een medewerker of
+     "Iedereen" (call_logs-RLS bepaalt de rest). Filters: periode, uitkomst,
+     zoeken (in de geladen regels). Klik op een regel haalt de lead op en
+     opent LeadDetailModal; een lead die je niet meer mag zien (bv. klant_id,
+     v162) geeft een nette melding.
+  Migratie: supabase/migrations/migration_v170_terugbel_voor_collega.sql.

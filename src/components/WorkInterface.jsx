@@ -68,6 +68,26 @@ function toDatetimeLocalValue(date) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
+// v170: snelle keuzes voor het terugbelmoment (terugbelafspraak en later bellen).
+// Houdt de tijd aan die al in het veld staat; valt het in het weekend, dan maandag.
+const SNEL_TERUG = [
+  { label: 'Morgen', dagen: 1 },
+  { label: 'Over 3 dagen', dagen: 3 },
+  { label: 'Over een week', dagen: 7 },
+  { label: 'Over 2 weken', dagen: 14 },
+  { label: 'Over een maand', dagen: 30 },
+]
+function snelTerugMoment(dagen, huidig) {
+  const d = new Date()
+  d.setDate(d.getDate() + dagen)
+  const basis = huidig ? new Date(huidig) : null
+  if (basis && !isNaN(basis.getTime())) d.setHours(basis.getHours(), basis.getMinutes(), 0, 0)
+  else d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15, 0, 0)
+  if (d.getDay() === 6) d.setDate(d.getDate() + 2)
+  if (d.getDay() === 0) d.setDate(d.getDate() + 1)
+  return toDatetimeLocalValue(d)
+}
+
 // v36: labels van de dispositie-knoppen (footer) voor recruitment-projecten.
 // Zelfde status-keys/logica als sales, alleen de tekst op de knop wijkt af.
 const RECRUITMENT_BUTTON_LABELS = {
@@ -329,6 +349,10 @@ export default function WorkInterface() {
   // v124: soort afspraak (shoot 2,5 uur / bezoek 1 uur) - bepaalt de duur in
   // de conflictcheck, de agenda en Google Agenda. Gaat in leads.appointment_type.
   const [appointmentType, setAppointmentType] = useState(DEFAULT_APPOINTMENT_TYPE)
+  // v170: terugbelafspraak op naam van een collega zetten (leeg = voor mijzelf)
+  const [tbaCollegas, setTbaCollegas] = useState([])
+  const [tbaVoorId, setTbaVoorId] = useState('')
+  const tbaVoorRef = useRef(null)
 
   // Call tracking: wanneer kwam deze lead in beeld + teller van vandaag
   const leadStartRef = useRef(new Date().toISOString())
@@ -403,6 +427,16 @@ export default function WorkInterface() {
       })
     return () => { alive = false }
   }, [selectedDisposition, appointmentSchedulingEnabled, currentLead?.assigned_to])
+
+  // v170: collega's van dit project ophalen zodra 'terugbelafspraak' wordt gekozen
+  useEffect(() => {
+    if (selectedDisposition !== 'terugbelafspraak' || !currentLead?.id) return
+    let alive = true
+    setTbaVoorId('')
+    supabase.rpc('terugbel_collegas', { p_lead: currentLead.id })
+      .then(({ data, error }) => { if (alive) setTbaCollegas(error ? [] : (data || [])) })
+    return () => { alive = false }
+  }, [selectedDisposition, currentLead?.id])
 
   // v94: Realtime conflict-check voor gekozen tijdstip tegen agenda_blocks en bestaande afspraken
   useEffect(() => {
@@ -809,6 +843,7 @@ export default function WorkInterface() {
   // Zelfde afhandeling als voorheen in de onClick van elke knop (alleen verplaatst,
   // zodat de knoppen onder "Meer ..." precies hetzelfde doen).
   const kiesAfboeking = (d) => {
+    tbaVoorRef.current = null // v170: nooit een oude collega-keuze meenemen
     if (d.custom) {
       // v41: eigen reden - 1 klik, telt als de gekoppelde basisreden,
       // de eigen tekst gaat mee als notitie zodat hij herleidbaar blijft
@@ -881,6 +916,19 @@ export default function WorkInterface() {
       }
       setAfboekFout(null)
       if (resultaat?.waarschuwing) toast(resultaat.waarschuwing, 'info', 7000)
+      // v170: terugbelafspraak op naam van de gekozen collega zetten. De
+      // afboeking staat al; lukt dit niet, dan blijft hij op naam van de beller.
+      if (dispositionType === 'terugbelafspraak' && tbaVoorRef.current) {
+        const voor = tbaVoorRef.current
+        tbaVoorRef.current = null
+        const { error: voorError } = await supabase.rpc('terugbel_voor_collega', { p_lead: currentLead.id, p_collega: voor.id })
+        if (voorError) {
+          logAppError('afboeken.terugbelVoorCollega', voorError, { leadId: currentLead.id })
+          toast(`Afgeboekt, maar niet op naam van ${voor.naam} gezet: ${foutTekst(voorError)}`, 'error', 9000)
+        } else {
+          toast(`Terugbelafspraak staat op naam van ${voor.naam}`, 'success', 4000)
+        }
+      }
       // v166: alleen in de lijst-wachtrij (niet bij een losse lead vanaf het bord)
       clearTimeout(terugTimerRef.current)
       if (isV2 && resultaat?.terug && !workingLead) {
@@ -1184,7 +1232,18 @@ export default function WorkInterface() {
       baselineRef.current = { ...(baselineRef.current || {}), ...changes }
       setLiveLead(prev => (prev && prev.id === currentLead.id) ? { ...prev, ...changes } : prev)
     }
-    submitDisposition(selectedDisposition, dispositionNotes, nextContactDate || null)
+    // v170: terugbelafspraak voor een collega - naam in de notitie; na het
+    // afboeken zet de database de lead op naam van die collega.
+    let eindNotitie = dispositionNotes
+    tbaVoorRef.current = null
+    if (selectedDisposition === 'terugbelafspraak' && tbaVoorId) {
+      const collega = tbaCollegas.find(c => c.id === tbaVoorId)
+      if (collega) {
+        tbaVoorRef.current = { id: collega.id, naam: collega.full_name || 'collega' }
+        eindNotitie = `Terugbellen door ${tbaVoorRef.current.naam}${dispositionNotes.trim() ? ` - ${dispositionNotes.trim()}` : ''}`
+      }
+    }
+    submitDisposition(selectedDisposition, eindNotitie, nextContactDate || null)
   }
 
   // v29: vorige gesprekken op deze lead (ook van collega's) - compacte lijst
@@ -1990,6 +2049,32 @@ export default function WorkInterface() {
                         )}
                         </div>
 
+                        {/* v170: snelle keuzes, bijvoorbeeld over een week */}
+                        {(selectedDisposition === 'terugbelafspraak' || selectedDisposition === 'later_bellen') && (
+                          <div>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
+                              {SNEL_TERUG.map(k => {
+                                const waarde = snelTerugMoment(k.dagen, nextContactDate)
+                                const actief = !!nextContactDate && nextContactDate.slice(0, 10) === waarde.slice(0, 10)
+                                return (
+                                  <button key={k.dagen} type="button" onClick={() => setNextContactDate(waarde)}
+                                    style={{ padding: '7px 11px', borderRadius: '999px', cursor: 'pointer', fontWeight: 700, fontSize: '0.8rem',
+                                      border: `1px solid ${actief ? 'var(--primary)' : 'var(--border)'}`,
+                                      background: actief ? 'var(--accent-soft)' : 'transparent',
+                                      color: actief ? 'var(--primary)' : 'var(--text-primary)' }}>
+                                    {k.label}
+                                  </button>
+                                )
+                              })}
+                            </div>
+                            {selectedDisposition === 'later_bellen' && !nextContactDate && (
+                              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '6px' }}>
+                                Kies je niets, dan komt de lead morgen terug.
+                              </div>
+                            )}
+                          </div>
+                        )}
+
                         {checkingConflict && (
                           <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '4px' }}>
                             Beschikbaarheid controleren...
@@ -2069,6 +2154,30 @@ export default function WorkInterface() {
 
                     {selectedDisposition === 'afspraak_gemaakt' && setterActief && (
                       <SetterAfspraakVelden tool={setterToolDef} kaart={setterKaart} setKaart={setSetterKaart} />
+                    )}
+
+                    {/* v170: terugbelafspraak voor een collega maken */}
+                    {selectedDisposition === 'terugbelafspraak' && tbaCollegas.length > 0 && (
+                      <div>
+                        <label style={{ display: 'block', color: 'var(--text-muted)', marginBottom: '8px', fontSize: '0.9rem' }}>
+                          Wie belt terug?
+                        </label>
+                        <PersonSelect
+                          people={tbaCollegas}
+                          value={tbaVoorId}
+                          onChange={id => setTbaVoorId(id || '')}
+                          emptyLabel="Ikzelf"
+                          showRole
+                          showEmail={false}
+                          className=""
+                          style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-dark)', color: 'var(--text-primary)', fontSize: '0.9rem' }}
+                        />
+                        {tbaVoorId && (
+                          <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '6px' }}>
+                            De lead komt op naam van deze collega. Hij of zij krijgt een melding.
+                          </div>
+                        )}
+                      </div>
                     )}
 
                     {selectedDisposition === 'terugbelafspraak' && (

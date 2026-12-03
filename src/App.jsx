@@ -56,6 +56,7 @@ const Outside = laadPagina(() => import('./pages/Outside'))
 const Tekenen = laadPagina(() => import('./pages/Tekenen'))
 const Agenda = laadPagina(() => import('./pages/Agenda'))
 const MijnAfspraken = laadPagina(() => import('./pages/MijnAfspraken')) // v110
+const Belgeschiedenis = laadPagina(() => import('./pages/Belgeschiedenis')) // v170
 const Videocalls = laadPagina(() => import('./pages/Videocalls')) // v152
 const Settertool = laadPagina(() => import('./pages/Settertool')) // v159
 const Offertes = laadPagina(() => import('./pages/Offertes')) // v112
@@ -433,6 +434,15 @@ function AppRoutes() {
         element={
           <ProtectedRoute>
             <AgendaGate><MijnAfspraken /></AgendaGate>
+          </ProtectedRoute>
+        }
+      />
+      {/* v170: log van eigen afboekingen (admin/manager: van iedereen) */}
+      <Route
+        path="/belgeschiedenis"
+        element={
+          <ProtectedRoute>
+            <Belgeschiedenis />
           </ProtectedRoute>
         }
       />
