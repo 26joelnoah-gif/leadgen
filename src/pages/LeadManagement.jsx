@@ -25,6 +25,7 @@ import MoveCopyLeadsModal from '../components/MoveCopyLeadsModal'
 import ProjectSettingsModal from '../components/ProjectSettingsModal'
 import PersonSelect from '../components/PersonSelect' // v102
 import NieuweLeadModal from '../components/NieuweLeadModal' // v161
+import { leadsVoorExcel, downloadAlsExcel } from '../lib/leadExport' // v169
 
 function StatusBadge({ status }) {
   const configs = {
@@ -159,6 +160,26 @@ export default function LeadManagement({ standalone = true }) {
       setCampaignManagers(cmRes || [])
     } catch (err) {
       toast(err.message, 'error')
+    }
+  }
+
+  // v169: admin downloadt een hele leadlijst voor Excel (puntkomma + BOM),
+  // met status, notities en gespreksgeschiedenis. Zelfde export als /leads.
+  const isEchteAdmin = profile?.role === 'admin'
+  const [downloaden, setDownloaden] = useState(false)
+  async function downloadLijst() {
+    if (!selectedList || downloaden || leads.length === 0) return
+    setDownloaden(true)
+    try {
+      const rows = await leadsVoorExcel(leads.map(l => l.id), { [selectedList.id]: selectedList.name })
+      const stamp = new Date().toISOString().slice(0, 10)
+      const naam = (selectedList.name || 'leadlijst').replace(/[^\w-]+/g, '_')
+      if (await downloadAlsExcel(rows, `${naam}_${stamp}`, selectedList.name)) toast(`${rows.length} leads gedownload`, 'success')
+      else toast('Geen leads om te downloaden', 'info')
+    } catch (err) {
+      toast(err.message || 'Downloaden mislukt', 'error')
+    } finally {
+      setDownloaden(false)
     }
   }
 
@@ -741,6 +762,15 @@ export default function LeadManagement({ standalone = true }) {
                               title="Los 1 lead aanmaken in deze lijst"
                               style={{ whiteSpace: 'nowrap' }}
                             ><Plus size={14} /> Lead toevoegen</button>
+                          )}
+                          {isEchteAdmin && (
+                            <button
+                              className="btn btn-sm btn-outline"
+                              onClick={downloadLijst}
+                              disabled={downloaden || loadingLeads || leads.length === 0}
+                              title="Download alle leads van deze lijst met status, notities en gesprekken. Opent in Excel."
+                              style={{ whiteSpace: 'nowrap', opacity: leads.length === 0 ? 0.5 : 1 }}
+                            ><Download size={14} /> {downloaden ? 'Bezig...' : 'Downloaden'}</button>
                           )}
                           <button
                             className={`btn btn-sm ${aiConfirm || aiRunning ? 'btn-primary' : 'btn-outline'}`}

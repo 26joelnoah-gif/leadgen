@@ -31,7 +31,7 @@ import NieuweLeadModal from '../components/NieuweLeadModal' // v161
 import PersonSelect from '../components/PersonSelect' // v102
 import { planningGroup, planningDate, byPlanningDate, endOfToday, tomorrowAt } from '../lib/followUps' // v130
 import { useLeadUserState } from '../hooks/useLeadUserState' // v130
-import { leadsVoorExcel, downloadVoorExcel } from '../lib/leadExport' // v159
+import { leadsVoorExcel, downloadAlsExcel } from '../lib/leadExport' // v159, v169 .xlsx
 
 // v62: gedeelde Leadlijst. Iedereen die in een project zit (team, manager,
 // planning-account met projectvlag) ziet ALLE leads van de gekozen lijst en
@@ -856,7 +856,7 @@ export default function LeadBoard() {
       const rows = await leadsVoorExcel(pool.map(l => l.id), listNames)
       const naam = (allLists ? currentProject?.name : currentList?.name) || 'leads'
       const stamp = new Date().toISOString().slice(0, 10)
-      if (downloadVoorExcel(rows, `${naam.replace(/[^\w-]+/g, '_')}_${stamp}`)) toast(`${rows.length} leads gedownload`, 'success')
+      if (await downloadAlsExcel(rows, `${naam.replace(/[^\w-]+/g, '_')}_${stamp}`, naam)) toast(`${rows.length} leads gedownload`, 'success')
       else toast('Geen leads om te downloaden', 'info')
     } catch (err) {
       toast(err.message || 'Downloaden mislukt', 'error')

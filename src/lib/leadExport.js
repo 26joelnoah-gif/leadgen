@@ -33,6 +33,42 @@ export function downloadVoorExcel(rows, bestandsnaam) {
   return true
 }
 
+// v169: echt Excel-bestand (.xlsx) zodat elke kolom in zijn eigen kolom staat,
+// ook in Numbers, Google Sheets en Excel in het Engels (CSV met ; gaat daar mis).
+// xlsx wordt pas geladen bij het klikken, dan blijft het hoofdbestand klein (v147).
+const MAX_CEL = 32000 // Excel kapt af bij 32.767 tekens per cel
+
+export async function downloadAlsExcel(rows, bestandsnaam, bladnaam = 'Leads') {
+  if (!rows.length) return false
+  const XLSX = await import('xlsx')
+  const kop = Object.keys(rows[0])
+  const schoon = rows.map(r => {
+    const o = {}
+    for (const k of kop) {
+      const v = r[k]
+      o[k] = typeof v === 'string' && v.length > MAX_CEL ? v.slice(0, MAX_CEL) + '...' : v
+    }
+    return o
+  })
+  const ws = XLSX.utils.json_to_sheet(schoon, { header: kop })
+  // Kolombreedte naar de langste waarde (min 10, max 60 tekens)
+  ws['!cols'] = kop.map(k => {
+    let w = k.length
+    for (const r of schoon) {
+      const len = r[k] == null ? 0 : String(r[k]).length
+      if (len > w) w = len
+      if (w >= 60) break
+    }
+    return { wch: Math.min(Math.max(w + 2, 10), 60) }
+  })
+  // Filterknoppen op de kopregel
+  ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: schoon.length, c: kop.length - 1 } }) }
+  const wb = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(wb, ws, bladnaam.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31) || 'Leads')
+  XLSX.writeFile(wb, `${bestandsnaam}.xlsx`, { compression: true })
+  return true
+}
+
 // Haalt de leads vers op (met notities) plus alle gesprekken uit call_logs,
 // en zet ze om naar 1 rij per lead. RLS bepaalt wat de gebruiker mag zien.
 export async function leadsVoorExcel(leadIds, listNames = {}) {
