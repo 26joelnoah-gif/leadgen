@@ -9,6 +9,10 @@
 // Schrijft NOOIT in public.leads (dat zou lock-, eigenaar- en compliance-
 // triggers raken); de koppeling lead <-> event staat in google_agenda_events.
 //
+// v173: een accountmanager kan meerdere Google-accounts koppelen. Afspraken gaan
+// alleen naar zijn hoofdaccount (is_hoofd). Wisselt hij van hoofdaccount, dan
+// verhuist het event bij de eerstvolgende push naar de nieuwe agenda.
+//
 // body: { lead_id }   header: x-google-agenda-key
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { TIJDZONE, accessToken, adminClient, afspraakSoort, corsHeaders, googleFetch } from "./google.ts";
@@ -74,11 +78,23 @@ Deno.serve(async (req: Request) => {
     && EINDSTATUS_MET_AFSPRAAK.has(String(lead.status)));
   const doelUser = wil ? String(lead!.assigned_to) : null;
 
-  // 1. Staat hij nu bij de verkeerde persoon of hoort hij er niet meer te staan?
-  if (koppeling && (!wil || koppeling.user_id !== doelUser)) {
+  // 2. (v173) Het HOOFDACCOUNT van deze accountmanager: daar gaan de afspraken heen.
+  let account: Record<string, any> | null = null;
+  if (doelUser) {
+    const { data } = await admin
+      .from("google_agenda_accounts").select("*").eq("user_id", doelUser).eq("is_hoofd", true).maybeSingle();
+    account = data || null;
+  }
+  const actief = !!(account && account.push_enabled && account.calendar_id && !account.opnieuw_koppelen);
+
+  // 1. Staat hij nu bij de verkeerde persoon, in een andere agenda (hoofdaccount
+  //    gewisseld) of hoort hij er niet meer te staan? Dan eerst het oude event weg.
+  const andereAgenda = !!(koppeling && actief && koppeling.calendar_id !== account!.calendar_id);
+  if (koppeling && (!wil || koppeling.user_id !== doelUser || andereAgenda)) {
     try {
       const { data: oudAccount } = await admin
-        .from("google_agenda_accounts").select("*").eq("user_id", koppeling.user_id).maybeSingle();
+        .from("google_agenda_accounts").select("*")
+        .eq("user_id", koppeling.user_id).eq("calendar_id", koppeling.calendar_id).maybeSingle();
       if (oudAccount) {
         const token = await accessToken(admin, oudAccount);
         await googleFetch(token,
@@ -93,10 +109,7 @@ Deno.serve(async (req: Request) => {
 
   if (!wil || !doelUser) return json({ ok: true, actie: "weggehaald" });
 
-  // 2. Heeft deze accountmanager een gekoppelde agenda die aan staat?
-  const { data: account } = await admin
-    .from("google_agenda_accounts").select("*").eq("user_id", doelUser).maybeSingle();
-  if (!account || !account.push_enabled || !account.calendar_id || account.opnieuw_koppelen) {
+  if (!actief || !account) {
     return json({ ok: true, actie: "geen koppeling voor deze accountmanager" });
   }
 
@@ -116,7 +129,7 @@ Deno.serve(async (req: Request) => {
     const token = await accessToken(admin, account);
     const basis = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(account.calendar_id)}/events`;
 
-    const bestaandeId = koppeling && koppeling.user_id === doelUser ? koppeling.event_id : null;
+    const bestaandeId = koppeling && koppeling.user_id === doelUser && !andereAgenda ? koppeling.event_id : null;
     let res = bestaandeId
       ? await googleFetch(token, `${basis}/${encodeURIComponent(bestaandeId)}`, { method: "PATCH", body: JSON.stringify(event) })
       : await googleFetch(token, basis, { method: "POST", body: JSON.stringify(event) });
@@ -132,7 +145,7 @@ Deno.serve(async (req: Request) => {
       const melding = uitkomst?.error?.message || `HTTP ${res.status}`;
       await admin.from("google_agenda_accounts")
         .update({ last_error: `Afspraak kon niet in Google gezet worden: ${melding}`, last_error_at: new Date().toISOString() })
-        .eq("user_id", doelUser);
+        .eq("id", account.id);
       return json({ ok: false, error: melding }, 200);
     }
 
@@ -146,7 +159,7 @@ Deno.serve(async (req: Request) => {
 
     await admin.from("google_agenda_accounts")
       .update({ last_push_at: new Date().toISOString(), last_error: null, last_error_at: null })
-      .eq("user_id", doelUser);
+      .eq("id", account.id);
 
     return json({ ok: true, actie: bestaandeId ? "bijgewerkt" : "aangemaakt" });
   } catch (e) {

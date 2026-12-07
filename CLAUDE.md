@@ -1701,3 +1701,37 @@ Twee-zijdig platform:
      terugbelafspraken in dit project" met een link naar /tba voor dat project.
   CSS: .tb-* en .lvl-tba in polish.css.
   REGEL: wat een openbare terugbelafspraak is, vraag je aan isOpenbareTba().
+
+- **GOOGLE AGENDA: MEERDERE ACCOUNTS PER PERSOON (v173, 2026-12-07, migratie
+  toegepast, google-agenda-oauth v9 / -push v11 / -busy v9 live):** aanleiding:
+  Noah wil naast zijn Gmail ook noah@prosellmarketing.nl koppelen. Was 1
+  Google-account per medewerker (user_id was de sleutel), nu max 5.
+  1. `google_agenda_accounts`: eigen `id` als primary key, `is_hoofd` (hooguit
+     1 per medewerker, unieke index), uniek op (user_id, lower(google_email)).
+     Het HOOFDACCOUNT heeft de agenda "ReachConnect afspraken" en krijgt de
+     afspraken. Elk ander account doet alleen mee met bezette tijd (geen
+     calendar_id tot het hoofd wordt). Eerste koppeling = hoofd.
+  2. `agenda_blocks.google_account_id`: uit welk account een Google-blokkade
+     komt. google-agenda-busy zet per account alleen ZIJN blokkades opnieuw.
+     Twee accounts tegelijk bezet = twee grijze blokken over elkaar, dat klopt.
+  3. google-agenda-oauth: start vraagt altijd de accountkiezer van Google
+     (`prompt=consent select_account`). Callback: bestaand e-mailadres = alleen
+     tokens verversen (ook "opnieuw koppelen"), nieuw adres = extra account.
+     `{actie:'ontkoppelen', account_id}` haalt 1 account weg (was het hoofd, dan
+     wordt het oudste werkende account hoofd). `{actie:'hoofd', account_id}`
+     maakt de agenda in dat account, wisselt via RPC
+     `google_agenda_hoofd_zetten` (alleen service_role) en stuurt de komende
+     afspraken opnieuw; google-agenda-push ziet dat een event in een andere
+     agenda staat, haalt het daar weg en maakt het in de nieuwe aan. Na koppelen
+     wordt de bezette tijd meteen opgehaald (busyNu).
+  4. Browser: RPC `google_agenda_accounts_lijst()` en
+     `google_agenda_account_instellen(p_id, p_push, p_busy)`. De oude
+     `google_agenda_status_v2()` (alleen hoofd) en `google_agenda_instellen()`
+     bestaan nog voor tabbladen met een oude versie.
+     GoogleAgendaKoppeling.jsx toont een blok per account met vinkjes,
+     "Afspraken hierheen" en "Ontkoppelen" (beide 2x klikken) en de knop
+     "Nog een Google-account koppelen".
+  REGEL: google_agenda_accounts altijd bijwerken op `id`, nooit op `user_id`
+  (anders overschrijft het token van het ene account dat van het andere). Het
+  account voor afspraken zoek je met `.eq('is_hoofd', true)`.
+  Migratie: supabase/migrations/migration_v173_google_meerdere_accounts.sql.

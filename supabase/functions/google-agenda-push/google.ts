@@ -86,7 +86,7 @@ export async function accessToken(admin: SupabaseClient, account: Record<string,
     if (body?.error === "invalid_grant") {
       await admin.from("google_agenda_accounts")
         .update({ opnieuw_koppelen: true, last_error: VERLOPEN_MELDING, last_error_at: new Date().toISOString() })
-        .eq("user_id", account.user_id);
+        .eq("id", account.id); // v173: per account, niet per medewerker
       throw new KoppelingVerlopen(VERLOPEN_MELDING);
     }
     throw new Error(`Google gaf geen toegang (${melding}). Wordt straks opnieuw geprobeerd.`);
@@ -94,7 +94,7 @@ export async function accessToken(admin: SupabaseClient, account: Record<string,
   const geldigTot = new Date(nu + (Number(body.expires_in || 3600) * 1000)).toISOString();
   await admin.from("google_agenda_accounts")
     .update({ access_token: body.access_token, access_token_expires_at: geldigTot })
-    .eq("user_id", account.user_id);
+    .eq("id", account.id); // v173: per account, niet per medewerker
   return body.access_token as string;
 }
 

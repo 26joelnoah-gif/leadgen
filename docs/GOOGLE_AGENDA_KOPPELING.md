@@ -26,6 +26,19 @@ verwijderen (ook niet via de database: de RLS-policies eisen
 `bron = 'reachconnect'`). Je haalt ze weg door de afspraak in Google te
 verzetten; binnen een kwartier klopt het hier weer.
 
+## Meerdere Google-accounts (v173, 07-12-2026)
+
+Je kunt tot 5 Google-accounts koppelen, bijvoorbeeld werk en privé.
+
+- Het eerste account is het **hoofdaccount**. Daar staat de agenda
+  "ReachConnect afspraken" en daar komen je afspraken in.
+- Elk volgend account is een **extra account**. Daar haalt ReachConnect alleen
+  je bezette tijd op. Per account zet je dat aan of uit.
+- Met "Afspraken hierheen" maak je een ander account het hoofdaccount. De
+  komende afspraken verhuizen dan mee.
+- Ontkoppel je het hoofdaccount, dan wordt het oudste andere account het
+  hoofdaccount.
+
 ## Eenmalig instellen in Google Cloud
 
 1. Maak op console.cloud.google.com een project, bijvoorbeeld "ReachConnect".
@@ -54,10 +67,10 @@ Daarna staat op /agenda het blok "Google Agenda" met de knop
 
 | Onderdeel | Waar |
 |---|---|
-| Tokens per medewerker | `public.google_agenda_accounts` (RLS aan, geen policies: alleen service_role) |
+| Tokens per gekoppeld Google-account | `public.google_agenda_accounts` (RLS aan, geen policies: alleen service_role; `is_hoofd` = hier gaan de afspraken heen) |
 | Koppeling afspraak - Google-event | `public.google_agenda_events` |
 | Tijdelijke state bij koppelen | `public.google_agenda_oauth_states` (15 min geldig) |
-| Status voor de browser | RPC `google_agenda_status()` - geeft nooit tokens terug |
+| Status voor de browser | RPC `google_agenda_accounts_lijst()` - geeft nooit tokens terug |
 | Aan- en uitzetten per richting | RPC `google_agenda_instellen(p_push, p_busy)` |
 | Koppelen / ontkoppelen | Edge Function `google-agenda-oauth` (verify_jwt uit) |
 | Afspraak naar Google | Edge Function `google-agenda-push`, aangeroepen door trigger `tr_leads_google_agenda` via pg_net |

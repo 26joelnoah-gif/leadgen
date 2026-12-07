@@ -9,6 +9,9 @@
 // De blokkades van de komende 28 dagen worden elke ronde opnieuw gezet, zodat
 // een afspraak die in Google verdwijnt hier ook weer vrijkomt.
 //
+// v173: iemand kan meerdere Google-accounts hebben. Elk account wordt apart
+// opgehaald; agenda_blocks.google_account_id zegt uit welk account een blokkade komt.
+//
 // header: x-google-agenda-key   body: { bron }  of  { user_id } voor één persoon
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { KoppelingVerlopen, TIJDZONE, accessToken, adminClient, corsHeaders } from "./google.ts";
@@ -65,10 +68,18 @@ Deno.serve(async (req: Request) => {
 
       // Alles wat nu of later valt opnieuw zetten. Blokkades in het verleden
       // laten we met rust, die zijn geschiedenis.
+      // v173: per Google-account, want iemand kan er meer dan 1 hebben.
+      await admin.from("agenda_blocks")
+        .delete()
+        .eq("google_account_id", account.id)
+        .eq("bron", "google")
+        .gte("end_at", nu.toISOString());
+      // Blokkades van voor v173 hebben nog geen account: die ruimen we ook op.
       await admin.from("agenda_blocks")
         .delete()
         .eq("user_id", account.user_id)
         .eq("bron", "google")
+        .is("google_account_id", null)
         .gte("end_at", nu.toISOString());
 
       if (bezet.length > 0) {
@@ -81,6 +92,7 @@ Deno.serve(async (req: Request) => {
             end_at: new Date(b.end).toISOString(),
             title: TITEL,
             bron: "google",
+            google_account_id: account.id,
           }));
         if (rijen.length > 0) {
           const { error } = await admin.from("agenda_blocks").insert(rijen);
@@ -90,15 +102,15 @@ Deno.serve(async (req: Request) => {
 
       await admin.from("google_agenda_accounts")
         .update({ last_busy_sync_at: new Date().toISOString(), last_error: null, last_error_at: null })
-        .eq("user_id", account.user_id);
-      uitslag.push({ user_id: account.user_id, blokkades: bezet.length });
+        .eq("id", account.id);
+      uitslag.push({ user_id: account.user_id, account: account.id, blokkades: bezet.length });
     } catch (e) {
       console.error("google-agenda-busy", account.user_id, String(e));
       // Verlopen koppeling: accessToken() heeft de melding al netjes gezet.
       if (e instanceof KoppelingVerlopen) { uitslag.push({ user_id: account.user_id, fout: "opnieuw koppelen" }); continue; }
       await admin.from("google_agenda_accounts")
         .update({ last_error: `Bezette tijd ophalen mislukt: ${String(e)}`, last_error_at: new Date().toISOString() })
-        .eq("user_id", account.user_id);
+        .eq("id", account.id);
       uitslag.push({ user_id: account.user_id, fout: String(e) });
     }
   }

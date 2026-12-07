@@ -8,10 +8,15 @@
 //    titels of details). Die tijd komt hier als blokkade in de agenda, zodat
 //    bellers er geen afspraak overheen kunnen plannen.
 //
+// v173: je kunt MEERDERE Google-accounts koppelen (bv. werk en privé).
+//  - Precies 1 account is het hoofdaccount: daar gaan je afspraken heen.
+//  - Van elk gekoppeld account wordt je bezette tijd opgehaald (per account
+//    aan of uit te zetten).
+//
 // De tokens staan alleen in de database achter service_role; de browser
-// leest zijn status via de RPC google_agenda_status_v2() (v134, met opnieuw_koppelen).
+// leest zijn accounts via de RPC google_agenda_accounts_lijst().
 import { useState, useEffect, useCallback } from 'react'
-import { Calendar, Link2, Unlink, RefreshCw, AlertTriangle, Check } from 'lucide-react'
+import { Calendar, Link2, Unlink, RefreshCw, AlertTriangle, Check, Plus, ArrowRightLeft } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useToast } from './Toast'
 
@@ -25,31 +30,34 @@ function geleden(iso) {
   return `${Math.round(uur / 24)} dagen geleden`
 }
 
+const MAX_ACCOUNTS = 5 // gelijk aan MAX_ACCOUNTS in google-agenda-oauth
+
 export default function GoogleAgendaKoppeling({ onVeranderd }) {
   const toast = useToast()
-  const [status, setStatus] = useState(null)   // null = nog niet geladen
+  const [accounts, setAccounts] = useState([])
   const [laden, setLaden] = useState(true)
   const [bezig, setBezig] = useState(false)
   const [open, setOpen] = useState(false)
-  const [bevestigLos, setBevestigLos] = useState(false)
+  // "klik nogmaals"-bevestiging: { soort: 'los' | 'hoofd', id }
+  const [bevestig, setBevestig] = useState(null)
 
-  const haalStatus = useCallback(async () => {
+  const haalAccounts = useCallback(async () => {
     setLaden(true)
     try {
-      const { data, error } = await supabase.rpc('google_agenda_status_v2')
+      const { data, error } = await supabase.rpc('google_agenda_accounts_lijst')
       if (error) throw error
-      const rij = Array.isArray(data) ? (data[0] || false) : (data || false)
-      setStatus(rij)
-      if (rij && rij.opnieuw_koppelen) setOpen(true) // verlopen: meteen de knop laten zien
+      const lijst = Array.isArray(data) ? data : []
+      setAccounts(lijst)
+      if (lijst.some(a => a.opnieuw_koppelen)) setOpen(true) // verlopen: meteen laten zien
     } catch (err) {
-      console.error('google_agenda_status_v2', err)
-      setStatus(false)
+      console.error('google_agenda_accounts_lijst', err)
+      setAccounts([])
     } finally {
       setLaden(false)
     }
   }, [])
 
-  useEffect(() => { haalStatus() }, [haalStatus])
+  useEffect(() => { haalAccounts() }, [haalAccounts])
 
   // Terug van Google? Dan staat het resultaat in de adresbalk.
   useEffect(() => {
@@ -59,7 +67,7 @@ export default function GoogleAgendaKoppeling({ onVeranderd }) {
     if (uitkomst === 'gekoppeld') {
       toast('Google Agenda gekoppeld', 'success')
       setOpen(true)
-      haalStatus()
+      haalAccounts()
       if (onVeranderd) onVeranderd()
     } else if (uitkomst === 'geannuleerd') {
       toast('Koppelen geannuleerd', 'info')
@@ -71,14 +79,24 @@ export default function GoogleAgendaKoppeling({ onVeranderd }) {
     params.delete('melding')
     const rest = params.toString()
     window.history.replaceState({}, '', window.location.pathname + (rest ? `?${rest}` : ''))
-  }, [toast, haalStatus, onVeranderd])
+  }, [toast, haalAccounts, onVeranderd])
+
+  async function roepFunctie(body) {
+    const { data, error } = await supabase.functions.invoke('google-agenda-oauth', { body })
+    if (error) {
+      // de functie geeft bij een fout een nette melding mee in de body
+      let melding = null
+      try { melding = (await error.context?.json())?.error } catch { /* geen body */ }
+      throw new Error(melding || error.message)
+    }
+    if (data?.error) throw new Error(data.error)
+    return data
+  }
 
   async function koppel() {
     setBezig(true)
     try {
-      const { data, error } = await supabase.functions.invoke('google-agenda-oauth', { body: { actie: 'start' } })
-      if (error) throw error
-      if (data?.error) throw new Error(data.error)
+      const data = await roepFunctie({ actie: 'start' })
       if (!data?.url) throw new Error('Geen koppel-link ontvangen')
       window.location.assign(data.url)
     } catch (err) {
@@ -87,20 +105,27 @@ export default function GoogleAgendaKoppeling({ onVeranderd }) {
     }
   }
 
-  async function ontkoppel() {
-    if (!bevestigLos) {
-      setBevestigLos(true)
-      setTimeout(() => setBevestigLos(false), 4000)
-      return
-    }
+  // Eerste klik vraagt om bevestiging, tweede klik binnen 4 s voert uit.
+  function eerstBevestigen(soort, id) {
+    if (bevestig && bevestig.soort === soort && bevestig.id === id) return true
+    setBevestig({ soort, id })
+    setTimeout(() => setBevestig(b => (b && b.soort === soort && b.id === id ? null : b)), 4000)
+    return false
+  }
+
+  async function ontkoppel(account) {
+    if (!eerstBevestigen('los', account.id)) return
     setBezig(true)
     try {
-      const { data, error } = await supabase.functions.invoke('google-agenda-oauth', { body: { actie: 'ontkoppelen' } })
-      if (error) throw error
-      if (data?.error) throw new Error(data.error)
-      toast('Google Agenda ontkoppeld', 'success')
-      setBevestigLos(false)
-      await haalStatus()
+      const data = await roepFunctie({ actie: 'ontkoppelen', account_id: account.id })
+      toast(
+        data?.nieuw_hoofd
+          ? `Ontkoppeld. Je afspraken gaan nu naar ${data.nieuw_hoofd}.`
+          : 'Google-account ontkoppeld',
+        'success'
+      )
+      setBevestig(null)
+      await haalAccounts()
       if (onVeranderd) onVeranderd()
     } catch (err) {
       toast(err.message || 'Kon niet ontkoppelen', 'error')
@@ -109,15 +134,32 @@ export default function GoogleAgendaKoppeling({ onVeranderd }) {
     }
   }
 
-  async function zetInstelling(veld, waarde) {
+  async function maakHoofd(account) {
+    if (!eerstBevestigen('hoofd', account.id)) return
     setBezig(true)
     try {
-      const { error } = await supabase.rpc('google_agenda_instellen', {
+      await roepFunctie({ actie: 'hoofd', account_id: account.id })
+      toast(`Je afspraken gaan nu naar ${account.google_email}`, 'success')
+      setBevestig(null)
+      await haalAccounts()
+      if (onVeranderd) onVeranderd()
+    } catch (err) {
+      toast(err.message || 'Wisselen is niet gelukt', 'error')
+    } finally {
+      setBezig(false)
+    }
+  }
+
+  async function zetInstelling(account, veld, waarde) {
+    setBezig(true)
+    try {
+      const { error } = await supabase.rpc('google_agenda_account_instellen', {
+        p_id: account.id,
         p_push: veld === 'push' ? waarde : null,
         p_busy: veld === 'busy' ? waarde : null,
       })
       if (error) throw error
-      await haalStatus()
+      await haalAccounts()
       if (onVeranderd) onVeranderd()
     } catch (err) {
       toast(err.message || 'Kon de instelling niet opslaan', 'error')
@@ -126,11 +168,20 @@ export default function GoogleAgendaKoppeling({ onVeranderd }) {
     }
   }
 
-  const gekoppeld = !!status && !!status.connected_at
+  const gekoppeld = accounts.length > 0
+  const hoofd = accounts.find(a => a.is_hoofd) || null
   // v134: Google accepteert de toegang niet meer (verlopen of ingetrokken).
-  const verlopen = gekoppeld && !!status.opnieuw_koppelen
+  const verlopen = accounts.some(a => a.opnieuw_koppelen)
+  const letOp = !verlopen && accounts.some(a => a.last_error)
+  const isBevestig = (soort, id) => !!bevestig && bevestig.soort === soort && bevestig.id === id
 
   if (laden) return null
+
+  const kopTekst = !gekoppeld
+    ? 'niet gekoppeld'
+    : accounts.length === 1
+      ? `gekoppeld${accounts[0].google_email ? ` (${accounts[0].google_email})` : ''}`
+      : `${accounts.length} accounts gekoppeld`
 
   return (
     <div className="glass-panel p-3 mb-4 border border-border">
@@ -146,13 +197,13 @@ export default function GoogleAgendaKoppeling({ onVeranderd }) {
           className="text-xs font-semibold"
           style={{ color: gekoppeld ? 'var(--primary)' : 'var(--text-muted)' }}
         >
-          {gekoppeld ? `gekoppeld${status.google_email ? ` (${status.google_email})` : ''}` : 'niet gekoppeld'}
+          {kopTekst}
         </span>
         {verlopen ? (
           <span className="text-xs font-semibold flex items-center gap-1" style={{ color: 'var(--danger)' }}>
             <AlertTriangle size={13} /> verlopen, opnieuw koppelen
           </span>
-        ) : gekoppeld && status.last_error && (
+        ) : letOp && (
           <span className="text-xs font-semibold flex items-center gap-1" style={{ color: 'var(--danger)' }}>
             <AlertTriangle size={13} /> let op
           </span>
@@ -176,82 +227,133 @@ export default function GoogleAgendaKoppeling({ onVeranderd }) {
             </>
           ) : (
             <>
-              {verlopen ? (
+              {accounts.map(account => (
                 <div
-                  className="text-xs p-2 mb-3"
-                  style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 8, color: 'var(--danger)', lineHeight: 1.5 }}
+                  key={account.id}
+                  className="p-2 mb-2"
+                  style={{ border: '1px solid var(--border)', borderRadius: 8 }}
                 >
-                  <strong>Je koppeling met Google is verlopen.</strong> Je afspraken gaan nu niet naar je
-                  Google Agenda en je bezette tijd wordt niet opgehaald. Koppel opnieuw om het weer aan te zetten.
-                  <div className="mt-2">
-                    <button type="button" onClick={koppel} disabled={bezig} className="btn btn-primary btn-sm" style={{ fontWeight: 800 }}>
-                      <Link2 size={14} /> {bezig ? 'Bezig...' : 'Opnieuw koppelen'}
+                  <div className="flex items-center gap-2 mb-2" style={{ flexWrap: 'wrap' }}>
+                    <span className="text-sm font-bold text-body" style={{ wordBreak: 'break-all' }}>
+                      {account.google_email || 'Google-account'}
+                    </span>
+                    {account.is_hoofd && (
+                      <span
+                        className="text-xs font-semibold"
+                        style={{ color: 'var(--primary)', border: '1px solid var(--primary)', borderRadius: 999, padding: '1px 8px' }}
+                      >
+                        Afspraken komen hier
+                      </span>
+                    )}
+                  </div>
+
+                  {account.opnieuw_koppelen ? (
+                    <div
+                      className="text-xs p-2 mb-2"
+                      style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 8, color: 'var(--danger)', lineHeight: 1.5 }}
+                    >
+                      <strong>De koppeling met dit account is verlopen.</strong>{' '}
+                      {account.is_hoofd
+                        ? 'Je afspraken gaan nu niet naar Google en je bezette tijd wordt niet opgehaald.'
+                        : 'Je bezette tijd uit dit account wordt niet opgehaald.'}{' '}
+                      Klik op Opnieuw koppelen en kies bij Google dit account.
+                      <div className="mt-2">
+                        <button type="button" onClick={koppel} disabled={bezig} className="btn btn-primary btn-sm" style={{ fontWeight: 800 }}>
+                          <Link2 size={14} /> {bezig ? 'Bezig...' : 'Opnieuw koppelen'}
+                        </button>
+                      </div>
+                    </div>
+                  ) : account.last_error && (
+                    <div
+                      className="text-xs p-2 mb-2"
+                      style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 8, color: 'var(--danger)' }}
+                    >
+                      {account.last_error}
+                    </div>
+                  )}
+
+                  {account.is_hoofd && (
+                    <label className="flex items-start gap-2 mb-2" style={{ cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={!!account.push_enabled}
+                        disabled={bezig}
+                        onChange={e => zetInstelling(account, 'push', e.target.checked)}
+                        style={{ marginTop: 3 }}
+                      />
+                      <span className="text-xs text-body">
+                        <strong>Afspraken in deze Google Agenda zetten</strong>
+                        <br />
+                        <span className="text-muted">Laatste keer: {geleden(account.last_push_at)}</span>
+                      </span>
+                    </label>
+                  )}
+
+                  <label className="flex items-start gap-2 mb-2" style={{ cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={!!account.busy_import_enabled}
+                      disabled={bezig}
+                      onChange={e => zetInstelling(account, 'busy', e.target.checked)}
+                      style={{ marginTop: 3 }}
+                    />
+                    <span className="text-xs text-body">
+                      <strong>Bezette tijd uit deze Google Agenda blokkeren</strong>
+                      <br />
+                      <span className="text-muted">
+                        Wordt elk kwartier opgehaald. Laatste keer: {geleden(account.last_busy_sync_at)}
+                      </span>
+                    </span>
+                  </label>
+
+                  <div className="flex items-center gap-2" style={{ flexWrap: 'wrap' }}>
+                    {!account.is_hoofd && !account.opnieuw_koppelen && (
+                      <button
+                        type="button"
+                        onClick={() => maakHoofd(account)}
+                        disabled={bezig}
+                        className={`btn btn-sm ${isBevestig('hoofd', account.id) ? 'btn-primary' : 'btn-outline'}`}
+                      >
+                        {isBevestig('hoofd', account.id)
+                          ? <><Check size={13} /> Klik nogmaals om te wisselen</>
+                          : <><ArrowRightLeft size={13} /> Afspraken hierheen</>}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => ontkoppel(account)}
+                      disabled={bezig}
+                      className="btn btn-sm"
+                      style={{
+                        background: isBevestig('los', account.id) ? 'var(--danger)' : 'transparent',
+                        color: isBevestig('los', account.id) ? '#fff' : 'var(--danger)',
+                        border: '1px solid var(--danger)',
+                        fontWeight: 700,
+                      }}
+                    >
+                      {isBevestig('los', account.id)
+                        ? <><Check size={13} /> Klik nogmaals om te ontkoppelen</>
+                        : <><Unlink size={13} /> Ontkoppelen</>}
                     </button>
                   </div>
                 </div>
-              ) : status.last_error && (
-                <div
-                  className="text-xs p-2 mb-3"
-                  style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 8, color: 'var(--danger)' }}
-                >
-                  {status.last_error}
-                </div>
-              )}
+              ))}
 
-              <label className="flex items-start gap-2 mb-2" style={{ cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={!!status.push_enabled}
-                  disabled={bezig}
-                  onChange={e => zetInstelling('push', e.target.checked)}
-                  style={{ marginTop: 3 }}
-                />
-                <span className="text-xs text-body">
-                  <strong>Afspraken in mijn Google Agenda zetten</strong>
-                  <br />
-                  <span className="text-muted">Laatste keer: {geleden(status.last_push_at)}</span>
-                </span>
-              </label>
-
-              <label className="flex items-start gap-2 mb-3" style={{ cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={!!status.busy_import_enabled}
-                  disabled={bezig}
-                  onChange={e => zetInstelling('busy', e.target.checked)}
-                  style={{ marginTop: 3 }}
-                />
-                <span className="text-xs text-body">
-                  <strong>Bezette tijd uit mijn Google Agenda blokkeren</strong>
-                  <br />
-                  <span className="text-muted">
-                    Wordt elk kwartier opgehaald. Laatste keer: {geleden(status.last_busy_sync_at)}
-                  </span>
-                </span>
-              </label>
-
-              <div className="flex items-center gap-2" style={{ flexWrap: 'wrap' }}>
-                <button type="button" onClick={haalStatus} disabled={bezig} className="btn btn-outline btn-sm">
+              <div className="flex items-center gap-2 mt-3" style={{ flexWrap: 'wrap' }}>
+                {accounts.length < MAX_ACCOUNTS && (
+                  <button type="button" onClick={koppel} disabled={bezig} className="btn btn-primary btn-sm" style={{ fontWeight: 800 }}>
+                    <Plus size={14} /> {bezig ? 'Bezig...' : 'Nog een Google-account koppelen'}
+                  </button>
+                )}
+                <button type="button" onClick={haalAccounts} disabled={bezig} className="btn btn-outline btn-sm">
                   <RefreshCw size={13} /> Status verversen
-                </button>
-                <button
-                  type="button"
-                  onClick={ontkoppel}
-                  disabled={bezig}
-                  className="btn btn-sm"
-                  style={{
-                    background: bevestigLos ? 'var(--danger)' : 'transparent',
-                    color: bevestigLos ? '#fff' : 'var(--danger)',
-                    border: '1px solid var(--danger)',
-                    fontWeight: 700,
-                  }}
-                >
-                  {bevestigLos ? <><Check size={13} /> Klik nogmaals om te ontkoppelen</> : <><Unlink size={13} /> Ontkoppelen</>}
                 </button>
               </div>
               <p className="text-xs text-muted mt-2" style={{ lineHeight: 1.5 }}>
-                Bij ontkoppelen haalt ReachConnect de agenda &quot;ReachConnect afspraken&quot; uit je
-                Google-account en trekt het de toegang in.
+                Je afspraken komen in 1 Google-account{hoofd?.google_email ? ` (${hoofd.google_email})` : ''}.
+                Uit elk gekoppeld account haalt ReachConnect alleen op wanneer je bezet bent, zodat
+                bellers daar niets overheen plannen. Bij ontkoppelen trekt ReachConnect de toegang
+                tot dat account in.
               </p>
             </>
           )}
