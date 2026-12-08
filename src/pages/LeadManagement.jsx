@@ -683,7 +683,7 @@ export default function LeadManagement({ standalone = true }) {
                                     onClick={() => setSelectedList(list)}
                                     className={`pm-list-btn${selectedList?.id === list.id ? ' is-active' : ''}`}
                                   >
-                                    <span>{list.name}</span>
+                                    <span>{list.name}{list.soort === 'mail' && <span className="badge badge-info" style={{ marginLeft: 6, fontSize: '0.62rem' }}>Maillijst</span>}</span>
                                     <ChevronRight size={15} style={{ flexShrink: 0 }} />
                                   </button>
                                 ))}
@@ -699,7 +699,7 @@ export default function LeadManagement({ standalone = true }) {
                                   onClick={() => setSelectedList(list)}
                                   className={`pm-list-btn${selectedList?.id === list.id ? ' is-active' : ''}`}
                                 >
-                                  <span>{list.name}</span>
+                                  <span>{list.name}{list.soort === 'mail' && <span className="badge badge-info" style={{ marginLeft: 6, fontSize: '0.62rem' }}>Maillijst</span>}</span>
                                   <ChevronRight size={15} style={{ flexShrink: 0 }} />
                                 </button>
                               ))}
@@ -741,7 +741,7 @@ export default function LeadManagement({ standalone = true }) {
                       <div className="px-5 py-4 border-b border-border flex justify-between items-center bg-elevated" style={{ flexWrap: 'wrap', gap: '12px' }}>
                         <div style={{ minWidth: 0 }}>
                            <h2 className="text-xl font-black text-body leading-none mb-1" style={{ overflowWrap: 'break-word' }}>{selectedList.name}</h2>
-                           <p className="text-[10px] text-muted font-bold uppercase tracking-widest">{leads.length} leads in deze lijst</p>
+                           <p className="text-[10px] text-muted font-bold uppercase tracking-widest">{leads.length} leads in deze lijst{selectedList.soort === 'mail' ? ' · maillijst, wordt niet gebeld' : ''}</p>
                         </div>
                         <div className="flex gap-2" style={{ flexWrap: 'wrap' }}>
                           <div style={{ position: 'relative', minWidth: 0 }}>

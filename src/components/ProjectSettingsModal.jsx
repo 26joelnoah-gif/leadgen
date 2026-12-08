@@ -107,6 +107,7 @@ export default function ProjectSettingsModal({ isOpen, onClose, campaign, agents
   // moment in (leads.appointment_at), zichtbaar op het bord/de agenda.
   const [appointmentScheduling, setAppointmentScheduling] = useState(false)
   const [kwartaalBellen, setKwartaalBellen] = useState(false) // v99
+  const [mailOptin, setMailOptin] = useState(false) // v175
   // v104: afboekknoppen die in dit project NIET in het belscherm staan
   const [hiddenDisp, setHiddenDisp] = useState([])
   const [customReasons, setCustomReasons] = useState([])
@@ -140,6 +141,7 @@ export default function ProjectSettingsModal({ isOpen, onClose, campaign, agents
     setAutoEnrich(campaign.auto_enrich === true)
     setAppointmentScheduling(campaign.appointment_scheduling_enabled === true)
     setKwartaalBellen(campaign.kwartaal_bellen_enabled === true)
+    setMailOptin(campaign.mail_optin_enabled === true)
     setHiddenDisp(Array.isArray(campaign.hidden_dispositions) ? campaign.hidden_dispositions : [])
     setOfferteOrgId(campaign.offerte_org_id || '')
     supabase.from('organizations').select('id, name, afzender_naam, afzender_email').order('name')
@@ -288,6 +290,10 @@ export default function ProjectSettingsModal({ isOpen, onClose, campaign, agents
       }
       if (kwartaalBellen !== (campaign.kwartaal_bellen_enabled === true)) {
         const { error } = await supabase.from('campaigns').update({ kwartaal_bellen_enabled: kwartaalBellen }).eq('id', campaign.id)
+        if (error) throw error
+      }
+      if (mailOptin !== (campaign.mail_optin_enabled === true)) {
+        const { error } = await supabase.from('campaigns').update({ mail_optin_enabled: mailOptin }).eq('id', campaign.id)
         if (error) throw error
       }
       // v104: afboekknoppen per project
@@ -631,6 +637,18 @@ export default function ProjectSettingsModal({ isOpen, onClose, campaign, agents
               </label>
               <p className="text-muted" style={{ fontSize: '0.72rem', margin: '6px 0 0' }}>De beller kiest een kwartaal. De lead gaat dan naar de lijst "Q1 2027" (of Q2, Q3, Q4) in dit project. Bestaat die lijst nog niet, dan wordt hij gemaakt. Op de eerste werkdag van dat kwartaal komt de lead vanzelf terug om te bellen.</p>
             </div>
+
+            {/* v175: opt-in voor de mail -> kopie naar de maillijst */}
+            {projectType !== 'backoffice' && projectType !== 'recruitment' && (
+              <div>
+                <label className={labelStyle}>Opt-in voor de mail</label>
+                <label className="flex items-center gap-2" style={{ cursor: 'pointer', fontSize: '0.85rem' }}>
+                  <input type="checkbox" checked={mailOptin} onChange={e => setMailOptin(e.target.checked)} />
+                  Knop "Opt-in mail" in het belscherm
+                </label>
+                <p className="text-muted" style={{ fontSize: '0.72rem', margin: '6px 0 0' }}>De beller klikt als de klant zegt dat mailen mag. Een kopie van de lead gaat dan naar de lijst "Maillijst" in dit project. Bestaat die lijst nog niet, dan wordt hij gemaakt. Een maillijst is geen bellijst: niemand krijgt die leads in de belwachtrij. De lead zelf blijft in zijn bellijst.</p>
+              </div>
+            )}
 
             {/* v104: per project kiezen welke afboekknoppen de beller ziet */}
             {projectType !== 'backoffice' && projectType !== 'recruitment' && (

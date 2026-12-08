@@ -1760,3 +1760,35 @@ Twee-zijdig platform:
   5. Zichtbaar: chip "Voorrang" op /tba, en in het belscherm (BelHero) de rode
      regel "Terugbelafspraak niet nagekomen: bel nu".
   Migratie: supabase/migrations/migration_v174_terugbel_terug_in_lijst.sql.
+
+- **OPT-IN VOOR DE MAIL + MAILLIJST (v175, 2026-12-08, migratie toegepast):**
+  wens Noah: een optionele knop "opt-in" voor de mail; een kopie van de lead gaat
+  dan naar een maillijst, een aparte soort lijst (geen bellijst).
+  1. `lead_lists.soort` ('bel' standaard | 'mail'). Een maillijst wordt nooit
+     gebeld: claim_next_lead geeft er niets uit terug, en hij staat niet in
+     "Start bellen" (Header.handleWerkClick, Dashboard, LvlStart) en niet in
+     "Alle bellijsten" op /leads (LeadBoard belLists; je kiest hem los in het
+     lijstmenu, met "(maillijst)" erachter). Chip "Maillijst" in Projecten & Leads.
+  2. Per project aan: `campaigns.mail_optin_enabled` (ProjectSettingsModal, blok
+     "Opt-in voor de mail", niet bij backoffice/recruitment). Standaard uit.
+  3. Belscherm (WorkInterface, footer naast Mailingservice): knop "OPT-IN MAIL"
+     opent src/components/MailOptInModal.jsx (e-mail verplicht, contactpersoon).
+     RPC `lead_opt_in_mail(p_lead, p_email, p_contact)` (security definer,
+     zelfde toegang als lead_naar_kwartaal, rem 200/uur) zoekt of maakt de lijst
+     "Maillijst" in het project en zet er een KOPIE in: status 'mailen',
+     `kopie_van` = de lead, `mail_opt_in_at/_by`, notitie met wie/wanneer.
+     Tweede keer klikken = alleen e-mail/contactpersoon van de kopie bijwerken.
+     GEEN afboeking: de lead blijft in zijn bellijst (krijgt alleen
+     mail_opt_in_at, knop wordt "OPT-IN STAAT VAST") en de beller boekt daarna
+     gewoon af. Afgemelde lead, adres op de afmeldlijst of bestaande klant = geweigerd.
+  4. `mail_opt_in_at` is BEWUST een eigen kolom en niet `opt_in_at`: opt_in_at
+     maakt een lead belbaar (lead_belstatus_basis). Toestemming om te mailen is
+     geen toestemming om te bellen.
+  5. Import en NieuweLeadModal tellen een kopie (kopie_van gevuld) niet als
+     dubbel nummer.
+  REGEL: een nieuwe plek die lijsten toont om te BELLEN filtert op
+  `soort !== 'mail'`. Tel je leads over een heel project, sla dan maillijsten
+  over, anders tel je de kopieen dubbel.
+  Nog niet: mailen vanuit de maillijst zelf (nu: lijst bekijken en downloaden
+  als Excel), en de knop op het bord. Migratie:
+  supabase/migrations/migration_v175_maillijst_optin.sql.

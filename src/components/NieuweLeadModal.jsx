@@ -112,7 +112,7 @@ export default function NieuweLeadModal({ isOpen, onClose, campaignId = null, li
       // Dubbel nummer? Eerst waarschuwen, tweede klik = toch opslaan.
       if (!dubbel) {
         const laatste9 = normalizePhoneForDedup(tel)
-        const { data: bestaand } = await supabase.from('leads').select('id, name, phone').like('phone', `%${laatste9}`).is('deleted_at', null).limit(1)
+        const { data: bestaand } = await supabase.from('leads').select('id, name, phone').like('phone', `%${laatste9}`).is('deleted_at', null).is('kopie_van', null).limit(1)
         if (bestaand?.length) {
           setDubbel(bestaand[0])
           setBezig(false)

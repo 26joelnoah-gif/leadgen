@@ -39,7 +39,7 @@ export default function Dashboard() {
   // v68: accountmanagement-projecten hebben geen belwachtrij - die krijgen een
   // eigen kaart naar /accountmanagement en komen niet in de "start met bellen"-select.
   const amLists = allLeadLists.filter(l => l.campaigns?.type === 'accountmanagement')
-  const leadLists = allLeadLists.filter(l => l.campaigns?.type !== 'accountmanagement')
+  const leadLists = allLeadLists.filter(l => l.campaigns?.type !== 'accountmanagement' && l.soort !== 'mail') // v175: maillijst is geen bellijst
   const { sources: managedSources, addSource } = useLeadSources() // v56: beheerde bronnen
   const [showNewLeadModal, setShowNewLeadModal] = useState(false)
   const [newLead, setNewLead] = useState({

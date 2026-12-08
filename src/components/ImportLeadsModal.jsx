@@ -795,7 +795,7 @@ export default function ImportLeadsModal({ isOpen, onClose, onImported, initialM
       const existing = new Set()
       const bestaandOpNummer = new Map()
       for (let i = 0; i < phones.length; i += 200) {
-        const { data } = await supabase.from('leads').select('id, phone, bron_lead_id, bron_profiel').in('phone', phones.slice(i, i + 200)).is('deleted_at', null)
+        const { data } = await supabase.from('leads').select('id, phone, bron_lead_id, bron_profiel').in('phone', phones.slice(i, i + 200)).is('deleted_at', null).is('kopie_van', null) // v175: kopie in een maillijst telt niet als dubbel
         data?.forEach(d => { existing.add(d.phone); if (!bestaandOpNummer.has(d.phone)) bestaandOpNummer.set(d.phone, d) })
       }
       const bronIds = parsedLeads.leads.map(l => l.bron_lead_id).filter(Boolean)

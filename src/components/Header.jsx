@@ -85,7 +85,7 @@ export default function Header({ onOpenSettings }) {
       startWorkingWithList(homeList.id)
       return
     }
-    const belLists = leadLists.filter(l => l.campaigns?.type !== 'accountmanagement' && l.campaigns?.type !== 'recruitment')
+    const belLists = leadLists.filter(l => l.soort !== 'mail' && l.campaigns?.type !== 'accountmanagement' && l.campaigns?.type !== 'recruitment')
     if (belLists.length === 0) { toast('Geen belproject gekoppeld aan je account.', 'error'); return }
     if (belLists.length === 1) { startWorkingWithList(belLists[0].id); return }
     // Meerdere projecten: net als op het Dashboard laten we daar kiezen

@@ -149,8 +149,12 @@ export default function LeadBoard() {
   }, [projectId, listChoice])
 
   const projectLists = currentProject?.lists || []
+  // v175: een maillijst (lead_lists.soort = 'mail') is geen bellijst. Hij doet
+  // niet mee in "Alle lijsten" (anders staan de kopieen dubbel op het bord) en
+  // niet in "Start bellen". Je kiest hem los in het lijstmenu.
+  const belLists = projectLists.filter(l => l.soort !== 'mail')
   const allLists = listChoice === 'all' || !projectLists.some(l => l.id === listChoice)
-  const listIdsKey = (allLists ? projectLists.map(l => l.id) : [listChoice]).join(',')
+  const listIdsKey = (allLists ? belLists.map(l => l.id) : [listChoice]).join(',')
   const listIds = useMemo(() => (listIdsKey ? listIdsKey.split(',') : []), [listIdsKey])
   // listId = de lijst waar projectinstellingen (bord aan, mailservice) uit komen
   const listId = listIds[0] || null
@@ -1011,7 +1015,7 @@ export default function LeadBoard() {
             projects={projects}
             projectId={projectId}
             onProject={(id) => { setProjectId(id); setListChoice('all') }}
-            lists={projectLists}
+            lists={belLists}
             isWorking={isWorking}
             onStart={(id) => startWorkingWithList(id)}
           />
@@ -1071,8 +1075,8 @@ export default function LeadBoard() {
                 )}
                 {projectLists.length > 1 && (
                   <select className="form-control lb-select" value={allLists ? 'all' : listChoice} onChange={e => setListChoice(e.target.value)} title="Lijst">
-                    <option value="all">Alle lijsten ({projectLists.length})</option>
-                    {projectLists.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+                    <option value="all">Alle bellijsten ({belLists.length})</option>
+                    {projectLists.map(l => <option key={l.id} value={l.id}>{l.name}{l.soort === 'mail' ? ' (maillijst)' : ''}</option>)}
                   </select>
                 )}
                 <div className="lb-search">
@@ -1239,7 +1243,7 @@ export default function LeadBoard() {
                 projects={[]}
                 projectId={projectId}
                 onProject={() => {}}
-                lists={allLists ? projectLists : projectLists.filter(l => l.id === listChoice)}
+                lists={allLists ? belLists : belLists.filter(l => l.id === listChoice)}
                 isWorking={isWorking}
                 onStart={(id) => startWorkingWithList(id)}
               />

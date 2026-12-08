@@ -43,6 +43,8 @@ import { mailSourceLabel, mailTypeLabel, bronKentAfspraken } from '../lib/mailSo
 import BronAfspraakModal from './BronAfspraakModal' // v154
 import { CalendarCheck as CalendarCheckIcon } from 'lucide-react' // v154
 import MailingserviceModal from './MailingserviceModal'
+import MailOptInModal from './MailOptInModal' // v175
+import { MailCheck } from 'lucide-react' // v175
 import AgendaPickerModal from './AgendaPickerModal'
 import { ComplianceLeadBlok, ComplianceMeldingModal } from './Compliance'
 import { leadBelstatus, useProjectCompliance } from '../lib/compliance'
@@ -187,19 +189,26 @@ export default function WorkInterface() {
   // werkdag van dat kwartaal (RPC lead_naar_kwartaal).
   const [kwartaalBellenEnabled, setKwartaalBellenEnabled] = useState(false)
   const [gekozenKwartaal, setGekozenKwartaal] = useState(null)
+  // v175: campaigns.mail_optin_enabled - knop "OPT-IN MAIL": een kopie van de
+  // lead gaat naar de maillijst van het project (RPC lead_opt_in_mail). Geen
+  // afboeking: de lead blijft in de bellijst en de beller boekt daarna gewoon af.
+  const [mailOptinEnabled, setMailOptinEnabled] = useState(false)
+  const [showOptIn, setShowOptIn] = useState(false)
+  const [optInGedaan, setOptInGedaan] = useState(() => new Set())
   // v104: per project uitgezette afboekknoppen (campaigns.hidden_dispositions)
   const [hiddenDispositions, setHiddenDispositions] = useState([])
   useEffect(() => {
     const listId = workingListId || workingLead?.lead_list_id
-    if (!isWorking || !listId) { setBriefing(null); setBriefingCampaignId(null); setIsRecruitmentCampaign(false); setIsBackofficeCampaign(false); setAppointmentSchedulingEnabled(false); setKwartaalBellenEnabled(false); setHiddenDispositions([]); return }
+    if (!isWorking || !listId) { setBriefing(null); setBriefingCampaignId(null); setIsRecruitmentCampaign(false); setIsBackofficeCampaign(false); setAppointmentSchedulingEnabled(false); setKwartaalBellenEnabled(false); setMailOptinEnabled(false); setHiddenDispositions([]); return }
     let cancelled = false
-    supabase.from('lead_lists').select('campaign_id, campaigns(type, appointment_scheduling_enabled, kwartaal_bellen_enabled, hidden_dispositions)').eq('id', listId).maybeSingle()
+    supabase.from('lead_lists').select('campaign_id, campaigns(type, appointment_scheduling_enabled, kwartaal_bellen_enabled, mail_optin_enabled, hidden_dispositions)').eq('id', listId).maybeSingle()
       .then(({ data }) => {
         if (cancelled) return
         setIsRecruitmentCampaign(data?.campaigns?.type === 'recruitment')
         setIsBackofficeCampaign(data?.campaigns?.type === 'backoffice')
         setAppointmentSchedulingEnabled(data?.campaigns?.appointment_scheduling_enabled === true)
         setKwartaalBellenEnabled(data?.campaigns?.kwartaal_bellen_enabled === true)
+        setMailOptinEnabled(data?.campaigns?.mail_optin_enabled === true)
         setHiddenDispositions(Array.isArray(data?.campaigns?.hidden_dispositions) ? data.campaigns.hidden_dispositions : [])
         setBriefingCampaignId(data?.campaign_id || null)
         if (!data?.campaign_id) { setBriefing(null); return }
@@ -867,7 +876,7 @@ export default function WorkInterface() {
     if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
     const t = e.target
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return
-    if (isSubmitting || showDispositionModal || showMailModal || showBronAfspraak) return
+    if (isSubmitting || showDispositionModal || showMailModal || showBronAfspraak || showOptIn) return
     if (document.querySelector('.modal-overlay, [role="dialog"], [aria-modal="true"]')) return
     if (e.key === 'Escape') { setTerugOpen(false); setMeerOpen(false); setBevestigId(null); return }
     if (!/^[1-9]$/.test(e.key)) return
@@ -1909,6 +1918,26 @@ export default function WorkInterface() {
                 <CalendarCheckIcon size={18} /> GESPREK INPLANNEN
               </button>
             )}
+            {mailOptinEnabled && !isBackofficeMode && !isRecruitmentCampaign && (() => {
+              const gedaan = !!currentLead.mail_opt_in_at || optInGedaan.has(currentLead.id)
+              return (
+                <button
+                  disabled={isSubmitting}
+                  onClick={() => setShowOptIn(true)}
+                  title={gedaan ? 'Opt-in staat vast. Klik om het e-mailadres aan te passen.' : 'De klant zei dat mailen mag: kopie van de lead naar de maillijst van dit project'}
+                  className="glow-hover"
+                  style={{
+                    background: gedaan ? 'var(--success-bg)' : 'var(--bg-elevated)', border: '1px solid var(--success)', color: 'var(--success)',
+                    padding: isMobile ? '8px 10px' : '8px 14px', borderRadius: '8px', fontWeight: 700, cursor: 'pointer',
+                    display: 'flex', alignItems: 'center', gap: '8px', minWidth: isMobile ? '110px' : '118px',
+                    fontSize: isMobile ? '0.75rem' : '0.78rem', flex: isMobile ? '1 1 120px' : '0 1 auto',
+                    justifyContent: 'center', transition: 'all 0.2s'
+                  }}
+                >
+                  <MailCheck size={18} /> {gedaan ? 'OPT-IN STAAT VAST' : 'OPT-IN MAIL'}
+                </button>
+              )
+            })()}
             {mailService && !isBackofficeMode && !isRecruitmentCampaign && (
               <button
                 disabled={isSubmitting}
@@ -1943,6 +1972,23 @@ export default function WorkInterface() {
               onClose={() => setShowMailModal(false)}
               onSent={handleMailSent}
               onQueued={handleMailQueued}
+            />
+          )}
+
+          {showOptIn && mailOptinEnabled && (
+            <MailOptInModal
+              key={`optin-${currentLead.id}`}
+              lead={currentLead}
+              defaults={{
+                email: editableLead.email ?? currentLead.email,
+                contactpersoon: editableLead.contact_person ?? currentLead.contact_person
+              }}
+              onClose={() => setShowOptIn(false)}
+              onKlaar={(r) => {
+                setOptInGedaan(prev => new Set(prev).add(currentLead.id))
+                setShowOptIn(false)
+                toast(r?.bestond ? `Opt-in bijgewerkt in ${r.list_name || 'de maillijst'}.` : `Opt-in vastgelegd. Kopie staat in ${r?.list_name || 'de maillijst'}. Boek het gesprek nu gewoon af.`, 'success')
+              }}
             />
           )}
 
