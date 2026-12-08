@@ -5,17 +5,21 @@
 // Alles is per project te filteren; "Openbaar" staat gegroepeerd per project.
 // De pagina haalt zelf de terugbelafspraken op (niet via useLeads): de RLS van
 // leads bepaalt wat je ziet (eigen leads + leads in de lijsten van je team).
+// v174: admin en manager hebben een derde tabblad "Te laat": afspraken die niet
+// zijn nagekomen. Met "Terug in de lijst" (RPC terugbel_terug_in_lijst) wordt
+// de afspraak van niemand en krijgt hij voorrang in de belwachtrij van
+// projecten met "beste leads eerst".
 // Bellen gaat via claim_lead, net als op het bord: een afspraak van een collega
 // neem je bewust over (2 klikken) en dan krijgen jullie allebei een melding.
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Phone, Clock, Search, FolderOpen, AlertTriangle } from 'lucide-react'
+import { Phone, Clock, Search, FolderOpen, AlertTriangle, Undo2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../components/Toast'
 import { formatDateTime } from '../utils/dateUtils'
-import { relativeDue, isOpenbareTba } from '../lib/followUps'
+import { relativeDue, isOpenbareTba, isTeLaat } from '../lib/followUps'
 import LoadingSpinner from '../components/LoadingSpinner'
 import EmptyState from '../components/EmptyState'
 import Header from '../components/Header'
@@ -23,7 +27,7 @@ import Header from '../components/Header'
 const PAGE = 1000
 const POLL_MS = 60000
 const GEEN_PROJECT = 'geen'
-const KOLOMMEN = 'id, name, phone, city, status, next_contact_date, assigned_to, locked_by, lead_list_id, lead_lists(name, campaign_id, campaigns(id, name, type))'
+const KOLOMMEN = 'id, name, phone, city, status, next_contact_date, assigned_to, locked_by, voorrang_op, lead_list_id, lead_lists(name, campaign_id, campaigns(id, name, type))'
 
 function projectVan(lead) {
   const c = lead.lead_lists?.campaigns
@@ -31,7 +35,9 @@ function projectVan(lead) {
 }
 
 export default function TBAs() {
-  const { user, isWorking, toggleWorkingMode, isDemoMode } = useAuth()
+  const { user, profile, isWorking, toggleWorkingMode, isDemoMode } = useAuth()
+  // v174: de echte rol telt (niet de werkmodus); de RPC controleert het zelf ook
+  const magTerugzetten = profile?.role === 'admin' || profile?.role === 'manager'
   const toast = useToast()
   const [params, setParams] = useSearchParams()
   const [leads, setLeads] = useState([])
@@ -41,11 +47,15 @@ export default function TBAs() {
   const [zoek, setZoek] = useState('')
   const [bezig, setBezig] = useState(null)
   const [bevestig, setBevestig] = useState(null)
+  const [terugBezig, setTerugBezig] = useState(null)
+  const [allesBevestig, setAllesBevestig] = useState(false)
+  const allesTimer = useRef(null)
   const [nu, setNu] = useState(Date.now())
   const bevestigTimer = useRef(null)
   const tabGekozen = useRef(!!params.get('tab'))
 
-  const tab = params.get('tab') === 'openbaar' ? 'openbaar' : 'mijn'
+  const tabParam = params.get('tab')
+  const tab = tabParam === 'openbaar' ? 'openbaar' : (tabParam === 'telaat' && magTerugzetten) ? 'telaat' : 'mijn'
   const projectId = params.get('project') || 'alle'
   const zet = useCallback((naam, waarde) => {
     setParams(prev => {
@@ -104,10 +114,12 @@ export default function TBAs() {
   }, [user?.id, load])
   // Na het bellen meteen opnieuw kijken: de lead heeft dan een nieuwe status
   useEffect(() => { if (!isWorking) load() }, [isWorking]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => clearTimeout(bevestigTimer.current), [])
+  useEffect(() => () => { clearTimeout(bevestigTimer.current); clearTimeout(allesTimer.current) }, [])
 
   const mijn = useMemo(() => leads.filter(l => l.assigned_to === user?.id), [leads, user?.id])
   const openbaar = useMemo(() => leads.filter(l => isOpenbareTba(l, nu)), [leads, nu])
+  // v174: niet nagekomen = het moment is voorbij en hij is nog niet teruggezet
+  const teLaatLijst = useMemo(() => leads.filter(l => isTeLaat(l, nu) && !l.voorrang_op), [leads, nu])
 
   // Heb je zelf niets staan maar ligt er wel openbaar werk? Dan meteen daarheen.
   useEffect(() => {
@@ -116,7 +128,7 @@ export default function TBAs() {
     if (mijn.length === 0 && openbaar.length > 0) zet('tab', 'openbaar')
   }, [loading, mijn.length, openbaar.length, zet])
 
-  const bron = tab === 'openbaar' ? openbaar : mijn
+  const bron = tab === 'openbaar' ? openbaar : tab === 'telaat' ? teLaatLijst : mijn
 
   // Projecten met hun aantal, voor de filterknoppen
   const projecten = useMemo(() => {
@@ -182,6 +194,36 @@ export default function TBAs() {
     toggleWorkingMode(row)
   }
 
+  // v174: terugbelafspraken terug in de lijst zetten (alleen admin/manager)
+  async function zetTerug(lijst, sleutel) {
+    if (terugBezig || !lijst.length) return
+    setTerugBezig(sleutel)
+    let gedaan = 0
+    let foutTekst = null
+    for (let i = 0; i < lijst.length; i += 500) {
+      const { data, error } = await supabase.rpc('terugbel_terug_in_lijst', { p_leads: lijst.slice(i, i + 500).map(l => l.id) })
+      if (error) { foutTekst = error.message; break }
+      gedaan += Number(data) || 0
+    }
+    setTerugBezig(null)
+    setAllesBevestig(false)
+    if (foutTekst) toast(`Terugzetten mislukt: ${foutTekst}`, 'error')
+    else if (gedaan === 0) toast('Niets teruggezet. Een collega belt deze lead nu, of het is niet jouw project.', 'error')
+    else toast(gedaan === 1 ? '1 terugbelafspraak staat terug in de lijst' : `${gedaan} terugbelafspraken staan terug in de lijst`, 'success')
+    load()
+  }
+
+  function klikAllesTerug() {
+    if (!allesBevestig) {
+      setAllesBevestig(true)
+      clearTimeout(allesTimer.current)
+      allesTimer.current = setTimeout(() => setAllesBevestig(false), 5000)
+      return
+    }
+    clearTimeout(allesTimer.current)
+    zetTerug(zichtbaar, 'alles')
+  }
+
   if (loading) return <LoadingSpinner size="large" />
 
   const toonKoppen = actiefProject === 'alle' && groepen.length > 1
@@ -196,6 +238,7 @@ export default function TBAs() {
           <p>
             Je eigen terugbelafspraken zijn van jou. Is een afspraak vrij of meer dan 24 uur te laat?
             Dan is hij openbaar: iedereen in het project mag hem bellen.
+            {magTerugzetten && ' Onder "Te laat" zet je afspraken die niet zijn nagekomen terug in de lijst.'}
           </p>
         </div>
 
@@ -207,6 +250,11 @@ export default function TBAs() {
             <button type="button" role="tab" aria-selected={tab === 'openbaar'} className={tab === 'openbaar' ? 'is-active' : ''} onClick={() => zet('tab', 'openbaar')}>
               Openbaar ({openbaar.length})
             </button>
+            {magTerugzetten && (
+              <button type="button" role="tab" aria-selected={tab === 'telaat'} className={tab === 'telaat' ? 'is-active' : ''} onClick={() => zet('tab', 'telaat')}>
+                Te laat ({teLaatLijst.length})
+              </button>
+            )}
           </div>
           <div className="tb-zoek">
             <Search size={16} />
@@ -233,6 +281,19 @@ export default function TBAs() {
           </div>
         )}
 
+        {tab === 'telaat' && zichtbaar.length > 0 && (
+          <div className="tb-terug-balk">
+            <p>
+              Deze terugbelafspraken zijn niet nagekomen. Zet je ze terug in de lijst, dan zijn ze van niemand
+              en krijgen de bellers ze in de wachtrij. In een project met "beste leads eerst" komen ze als eerste.
+            </p>
+            <button type="button" className={`btn ${allesBevestig ? 'btn-secondary' : 'btn-outline'}`} onClick={klikAllesTerug} disabled={!!terugBezig}>
+              <Undo2 size={16} />
+              {terugBezig === 'alles' ? 'Bezig...' : allesBevestig ? `Klik nog een keer: ${zichtbaar.length} terugzetten` : `Alle ${zichtbaar.length} terug in de lijst`}
+            </button>
+          </div>
+        )}
+
         {fout && (
           <div className="tb-fout"><AlertTriangle size={16} /> Laden mislukt: {fout}</div>
         )}
@@ -240,11 +301,13 @@ export default function TBAs() {
         {zichtbaar.length === 0 ? (
           <EmptyState
             icon="calendar"
-            title={tab === 'openbaar' ? 'Geen openbare terugbelafspraken' : 'Geen terugbelafspraken'}
+            title={tab === 'openbaar' ? 'Geen openbare terugbelafspraken' : tab === 'telaat' ? 'Geen terugbelafspraken te laat' : 'Geen terugbelafspraken'}
             message={zoek
               ? 'Niets gevonden met deze zoekterm.'
               : tab === 'openbaar'
                 ? 'Alle terugbelafspraken hebben een eigenaar en zijn op tijd.'
+                : tab === 'telaat'
+                ? 'Alles is op tijd gebeld of staat al terug in de lijst.'
                 : 'Je hebt nu geen terugbelafspraken staan.'}
           />
         ) : (
@@ -273,9 +336,21 @@ export default function TBAs() {
                           {lead.phone && <a href={`tel:${lead.phone}`}><Phone size={13} /> {lead.phone}</a>}
                           {lead.city && <span>{lead.city}</span>}
                           {lead.lead_lists?.name && <span>Lijst: {lead.lead_lists.name}</span>}
-                          {tab === 'openbaar' && <span className={`tb-chip is-${wie.soort}`}>{wie.tekst}</span>}
+                          {tab !== 'mijn' && <span className={`tb-chip is-${wie.soort}`}>{wie.tekst}</span>}
+                          {lead.voorrang_op && !lead.assigned_to && <span className="tb-chip is-voorrang">Voorrang</span>}
                         </div>
                       </div>
+                      {tab === 'telaat' && (
+                        <button
+                          type="button"
+                          className="btn btn-outline tb-terug"
+                          onClick={() => zetTerug([lead], lead.id)}
+                          disabled={!!terugBezig}
+                        >
+                          <Undo2 size={16} />
+                          {terugBezig === lead.id ? 'Bezig...' : 'Terug in de lijst'}
+                        </button>
+                      )}
                       <button
                         type="button"
                         className={`btn ${vraagt ? 'btn-secondary' : 'btn-success'} tb-bel`}

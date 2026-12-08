@@ -1735,3 +1735,28 @@ Twee-zijdig platform:
   (anders overschrijft het token van het ene account dat van het andere). Het
   account voor afspraken zoek je met `.eq('is_hoofd', true)`.
   Migratie: supabase/migrations/migration_v173_google_meerdere_accounts.sql.
+
+- **TERUGBELAFSPRAAK NIET NAGEKOMEN: TERUG IN DE LIJST MET VOORRANG (v174,
+  2026-12-08, migratie toegepast):** wens Noah: komt een beller zijn
+  terugbelafspraak niet na, dan zet admin/manager hem met de hand terug in de
+  lijst; in projecten met "beste leads eerst" krijgen de bellers die leads eerst.
+  1. /tba (TBAs.jsx): derde tabblad "Te laat" voor de echte rol admin/manager
+     (isTeLaat() in src/lib/followUps.js = terugbelafspraak waarvan het moment
+     voorbij is, en nog niet teruggezet). Per kaart "Terug in de lijst", bovenaan
+     "Alle n terug in de lijst" (2x klikken, volgt het projectfilter).
+  2. RPC `terugbel_terug_in_lijst(p_leads uuid[])` (security definer, max 500):
+     actieve admin, of manager voor leads in my_managed_list_ids(). Alleen
+     status terugbelafspraak met moment voorbij, geen klant. Zet assigned_to en
+     slot leeg, `leads.voorrang_op` = nu, `voorrang_door`, regel in de notitie en
+     een melding (type terugbel_terug_in_lijst) aan de oude eigenaar. Status en
+     next_contact_date BLIJVEN staan.
+  3. claim_next_lead: bij queue_mode 'score' gaat een lead met voorrang_op
+     (status terugbelafspraak, van niemand) voor alles, behalve je eigen
+     terugbelafspraak en je eigen slot; oudste terugzetting eerst. Bij 'fifo'
+     verandert de volgorde niet (vrije opvolgingen stonden daar al voor nieuw).
+  4. Voorrang gaat weg bij een nieuwe status: useLeads.handleLeadDisposition en
+     LeadBoard.moveLead zetten voorrang_op/voorrang_door op null (geen trigger,
+     zie v145). De sorteerregel kijkt ook zelf naar status + assigned_to.
+  5. Zichtbaar: chip "Voorrang" op /tba, en in het belscherm (BelHero) de rode
+     regel "Terugbelafspraak niet nagekomen: bel nu".
+  Migratie: supabase/migrations/migration_v174_terugbel_terug_in_lijst.sql.

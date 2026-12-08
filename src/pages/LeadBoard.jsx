@@ -234,7 +234,7 @@ export default function LeadBoard() {
       const alle = []
       for (let from = 0; from < 50000; from += PAGE) {
         const { data, error } = await supabase.from('leads')
-          .select('id, lead_list_id, name, phone, email, website, city, address, house_number, contact_person, lead_source, status, locked_by, locked_at, assigned_to, next_contact_date, contact_attempts, created_at, updated_at, lat, lng, rechtsvorm, rechtsvorm_bron, opt_in_at, opt_in_bewijs, afgemeld_at, afgemeld_bron, mail_pauze_tot, appointment_at, appointment_type, overgenomen_van, overgenomen_op, klant_id' + (zonderReeks ? '' : ', geen_gehoor_reeks'))
+          .select('id, lead_list_id, name, phone, email, website, city, address, house_number, contact_person, lead_source, status, locked_by, locked_at, assigned_to, next_contact_date, contact_attempts, created_at, updated_at, lat, lng, rechtsvorm, rechtsvorm_bron, opt_in_at, opt_in_bewijs, afgemeld_at, afgemeld_bron, mail_pauze_tot, appointment_at, appointment_type, overgenomen_van, overgenomen_op, klant_id, voorrang_op' + (zonderReeks ? '' : ', geen_gehoor_reeks'))
           .in('lead_list_id', listIds)
           .is('deleted_at', null)
           .order('created_at', { ascending: true })
@@ -482,6 +482,7 @@ export default function LeadBoard() {
     const updates = { status, ...extra, updated_at: new Date().toISOString() }
     if (boardEnabled && user?.id) updates.assigned_to = user.id // v79: wie een status geeft is eigenaar
     if (lead.overgenomen_van && status !== lead.status) { updates.overgenomen_van = null; updates.overgenomen_op = null } // v145
+    if (lead.voorrang_op && status !== lead.status) { updates.voorrang_op = null; updates.voorrang_door = null } // v174
     // v131: terug naar Nieuw = van niemand. Niet bereikbaar houdt de eigenaar.
     if (boardEnabled && status === 'new') updates.assigned_to = null
     // v144: geen gehoor = terug in de leadlijst, van niemand

@@ -11,7 +11,10 @@ function redenVan(lead) {
   if (!lead) return null
   const wanneer = lead.next_contact_date ? relativeDue(lead.next_contact_date) : ''
   switch (lead.status) {
-    case 'terugbelafspraak': return { kleur: 'var(--warning)', bg: 'var(--warning-bg)', titel: 'Terugbelafspraak', tekst: wanneer }
+    case 'terugbelafspraak':
+      // v174: door admin/manager terug in de lijst gezet
+      if (lead.voorrang_op && !lead.assigned_to) return { kleur: 'var(--danger)', bg: 'var(--danger-bg)', titel: 'Terugbelafspraak niet nagekomen', tekst: wanneer ? `bel nu, stond op ${wanneer}` : 'bel nu' }
+      return { kleur: 'var(--warning)', bg: 'var(--warning-bg)', titel: 'Terugbelafspraak', tekst: wanneer }
     case 'later_bellen': return { kleur: 'var(--warning)', bg: 'var(--warning-bg)', titel: 'Later bellen', tekst: wanneer }
     case 'onjuiste_timing': return { kleur: 'var(--warning)', bg: 'var(--warning-bg)', titel: 'Kwam toen niet uit', tekst: wanneer }
     case 'mail_verstuurd': return { kleur: 'var(--info)', bg: 'var(--info-bg)', titel: 'Opvolgen na mail', tekst: wanneer }

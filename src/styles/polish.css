@@ -674,10 +674,15 @@
 .tb-chip.is-collega { color: var(--warning); border-color: var(--warning); }
 .tb-chip.is-mij { color: var(--info); border-color: var(--info); }
 .tb-bel { flex-shrink: 0; min-height: 44px; font-weight: 800; }
+/* v174: te laat -> terug in de lijst */
+.tb-chip.is-voorrang { color: var(--danger); border-color: var(--danger); }
+.tb-terug { flex-shrink: 0; min-height: 44px; font-weight: 700; }
+.tb-terug-balk { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 12px 16px; margin-bottom: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-card); }
+.tb-terug-balk p { flex: 1 1 320px; margin: 0; font-size: 0.85rem; color: var(--text-secondary); }
 @media (max-width: 768px) {
   .tb-kaart { flex-direction: column; align-items: stretch; gap: 10px; }
   .tb-tijd { width: auto; }
-  .tb-bel { width: 100%; justify-content: center; white-space: normal; }
+  .tb-bel, .tb-terug { width: 100%; justify-content: center; white-space: normal; }
 }
 .lvl-tba { display: inline-flex; align-items: center; gap: 7px; margin-top: 16px; font-size: 0.85rem; font-weight: 700; color: var(--accent); text-decoration: none; }
 .lvl-tba:hover { text-decoration: underline; }

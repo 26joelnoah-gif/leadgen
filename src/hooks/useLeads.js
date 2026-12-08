@@ -403,6 +403,8 @@ export function useLeads() {
       notes: newNotes,
       // v145: een collega heeft hem opgepakt, het label 'overgenomen' mag weg
       ...(currentLead.overgenomen_van ? { overgenomen_van: null, overgenomen_op: null } : {}),
+      // v174: de teruggezette terugbelafspraak is gebeld, de voorrang mag weg
+      ...(currentLead.voorrang_op ? { voorrang_op: null, voorrang_door: null } : {}),
       next_contact_date: nextDate,
       locked_by: null,
       locked_at: null,

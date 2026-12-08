@@ -116,3 +116,10 @@ export function isOpenbareTba(lead, now = Date.now()) {
   if (!lead.next_contact_date) return false
   return now - new Date(lead.next_contact_date).getTime() > TBA_OPENBAAR_NA_MS
 }
+
+// v174: een terugbelafspraak is te laat (niet nagekomen) zodra het moment
+// voorbij is. Admin en manager kunnen hem dan terug in de lijst zetten.
+export function isTeLaat(lead, now = Date.now()) {
+  if (!lead || lead.status !== 'terugbelafspraak' || !lead.next_contact_date) return false
+  return new Date(lead.next_contact_date).getTime() < now
+}
