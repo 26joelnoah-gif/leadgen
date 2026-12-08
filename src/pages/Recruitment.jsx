@@ -342,7 +342,9 @@ export default function Recruitment() {
     remote: baseApplicants.filter(l => l.status === 'remote_thuis').length
   }), [baseApplicants])
 
-  if (profile && profile.role !== 'recruiter' && profile.role !== 'admin') {
+  // v167b: manager mag hier ook in (v167 gaf hem de data en het menu-item,
+  // maar deze poort stuurde hem nog terug naar Vandaag).
+  if (profile && !['recruiter', 'admin', 'manager'].includes(profile.role)) {
     return <Navigate to="/" replace />
   }
 

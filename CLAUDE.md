@@ -1577,6 +1577,8 @@ Twee-zijdig platform:
   4. Voor Omar ook gezet: can_view_agenda en can_manage_leads (bestond al),
      can_create_users stond al aan, Rapportage had hij al als manager.
   Migratie: supabase/migrations/migration_v167_manager_extra_rechten.sql.
+  v167b (2026-12-08): Recruitment.jsx stuurde een manager nog terug naar
+  Vandaag (poort liet alleen recruiter/admin door). Manager staat er nu bij.
 
 - **MENU IN GROEPEN + TELEFOONBALK ONDERIN (v168, 2026-12-02, geen migratie):**
   knoppenvoorstel stap 5/9. Alles in src/components/Header.jsx.
