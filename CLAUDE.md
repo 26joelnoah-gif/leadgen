@@ -1794,3 +1794,34 @@ Twee-zijdig platform:
   Nog niet: mailen vanuit de maillijst zelf (nu: lijst bekijken en downloaden
   als Excel), en de knop op het bord. Migratie:
   supabase/migrations/migration_v175_maillijst_optin.sql.
+
+- **EXTERNE PARTIJ IN EEN EIGEN ORGANISATIE (v176, 2026-12-09, migratie toegepast):**
+  aanleiding: Nathan (bellen@nlmotion.nl, manager van project NLMotion) zag in
+  Rapportage > Mails de bellers en mails van andere projecten. Oorzaak: bijna
+  iedereen heeft organization_id leeg en veel policies zeggen "zelfde organisatie",
+  dus een manager ziet alle profielen, lead_mail_status, mail_queue, roosters enz.
+  1. Oplossing = de bestaande organisaties (v31): organisatie "NL Motion"
+     (eigenaar Noah). Nathan, project NLMotion, de lijsten en de leads hebben die
+     organization_id. Alle "zelfde org"-policies en RPC's (team_aanwezigheid,
+     account_actief_zetten, nieuw_account_afronden, ...) schermen hem nu vanzelf af.
+  2. Eigenaar: een admin die owner_id van een organisatie is mag de gegevens
+     ervan lezen (policy <tabel>_eigenaar_select op elke tabel met organization_id)
+     en projecten/lijsten/leads beheren (campaigns_eigenaar, lead_lists_eigenaar,
+     leads_eigenaar). Een andere admin (Nick) ziet die organisatie NIET.
+  3. Trigger org_erven: een lijst krijgt de organisatie van zijn project, een lead
+     en een call_log die van hun lijst. Zo klopt het ook als Noah iets toevoegt.
+  4. Tabellen zonder organization_id hebben een RESTRICTIVE policy
+     (afmeldingen, compliance_meldingen, dagdoelen, profile_tools,
+     custom_dispositions, chat_channels): wie in een organisatie zit ziet alleen
+     wat bij zijn projecten/mensen hoort. Voor organisatie leeg verandert niets.
+  5. nieuw_account_afronden: maakt een manager IN EEN ORGANISATIE een account aan,
+     dan komt dat in zijn organisatie en meteen in de teams van zijn projecten
+     (team "NL MOTION" hangt aan NLMotion). v143 (manager beheert teamleden van
+     zijn projecten, i_manage_team + team_lid_toevoegbaar) stond in de repo maar
+     was nooit uitgevoerd; nu wel.
+  6. Dubbel project NLMOTION (leeg, 08-12 aangemaakt) staat op deleted_at.
+  REGEL: een externe partij krijgt een eigen organisatie; zet project, lijsten,
+  leads en accounts op die organization_id. Nieuwe tabel = kolom organization_id
+  + "zelfde org"-policy, of een restrictive policy via campaigns/profiles.
+  Niet afgeschermd (bewust, algemeen): flow_settings, news_items.
+  Migratie: supabase/migrations/migration_v176_organisatie_scheiding.sql.
