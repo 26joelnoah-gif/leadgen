@@ -9,14 +9,12 @@ import OvereenkomstGate from './components/OvereenkomstGate' // v136
 import Home from './pages/Home'
 import { Privacy, Voorwaarden } from './pages/Juridisch'
 import { useToolAccess } from './hooks/useToolAccess'
-import WorkInterface from './components/WorkInterface'
 import FollowUpReminders from './components/FollowUpReminders' // v130
 import ErrorBoundary from './components/ErrorBoundary'
 import OfflineBanner from './components/OfflineBanner'
 import { OnderhoudScherm, OnderhoudBanner } from './components/Onderhoud' // v117
 import { useOnderhoud } from './hooks/useOnderhoud' // v117
 import FeatureAwareness from './components/FeatureAwareness'
-import Chat from './components/Chat'
 
 // v147: pagina's laden pas als je ze opent (was: alles in 1 bestand van 2 MB).
 // Na een nieuwe deploy bestaat een oud paginabestand niet meer; dan herladen
@@ -70,8 +68,14 @@ const BriefingScript = laadPagina(() => import('./pages/BriefingScript'))
 
 // v147: de meest gebruikte pagina's alvast stil inladen zodra de browser niets
 // te doen heeft, zodat doorklikken direct gaat.
+// v181: belscherm en teamchat zitten niet meer in het startbestand. Ze laden
+// pas als ze nodig zijn (en stil op de achtergrond via laadAlvast).
+const WorkInterface = laadPagina(() => import('./components/WorkInterface'))
+const Chat = laadPagina(() => import('./components/Chat'))
+
 function laadAlvast() {
   const lijst = [
+    () => import('./components/WorkInterface'), () => import('./components/Chat'),
     () => import('./pages/LeadBoard'), () => import('./pages/Agenda'),
     () => import('./pages/MijnAfspraken'), () => import('./pages/Admin'),
     () => import('./pages/Recruitment'), () => import('./pages/Roosters'),
@@ -267,7 +271,7 @@ function HomeRoute() {
 }
 
 function AppRoutes() {
-  const { user, profile, loading } = useAuth()
+  const { user, profile, loading, isWorking } = useAuth()
   const location = useLocation()
   const { actief: onderhoud, loading: onderhoudLaadt } = useOnderhoud() // v117
 
@@ -292,9 +296,12 @@ function AppRoutes() {
     <>
       {/* Het belscherm is een globale overlay. Zonder eigen grens zou een fout
           daarin ook het dashboard eronder meesleuren. */}
-      {user && (
+      {/* v181: alleen mounten tijdens het bellen (lazy) */}
+      {user && isWorking && (
         <ErrorBoundary naam="belscherm" variant="inline">
-          <WorkInterface />
+          <Suspense fallback={<PaginaLaden />}>
+            <WorkInterface />
+          </Suspense>
         </ErrorBoundary>
       )}
       {/* Puur een hulppopup: gaat die stuk, dan merkt niemand er iets van. */}
@@ -314,7 +321,7 @@ function AppRoutes() {
           dan blijft de rest gewoon werken. */}
       {user && !location.pathname.startsWith('/tekenen') && !location.pathname.startsWith('/verklaring/') && !location.pathname.startsWith('/aanmelden') && (
         <ErrorBoundary naam="teamchat" variant="stil">
-          <Chat />
+          <Suspense fallback={null}><Chat /></Suspense>
         </ErrorBoundary>
       )}
       {/* v130: Te doen-paneel met opvolgingen/terugbelafspraken die nu aan de beurt zijn */}

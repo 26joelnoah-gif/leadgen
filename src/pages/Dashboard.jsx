@@ -1,4 +1,6 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useCallback, lazy, Suspense } from 'react'
+// v181: importscherm is groot (xlsx-parser); pas laden als het opengaat
+const ImportLeadsModal = lazy(() => import('../components/ImportLeadsModal'))
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
@@ -14,7 +16,6 @@ import { STATUS_MAP } from '../utils/statusUtils'
 import TeamLeaderboard from '../components/TeamLeaderboard'
 import ActivityFeed from '../components/ActivityFeed'
 import Header from '../components/Header'
-import ImportLeadsModal from '../components/ImportLeadsModal'
 import EmployeeModal from '../components/EmployeeModal' // v107
 import { maakAccount, magAccountsAanmaken, rollenVoorMaker } from '../lib/accounts' // v107, v125
 import MyMailStats from '../components/MyMailStats' // v82
@@ -34,7 +35,14 @@ function fmtSecs(totalSeconds) {
 export default function Dashboard() {
   const { user, profile, signOut, isWorking, toggleWorkingMode, startWorkingWithList, isDemoMode, sessionCallCount, effectiveRole, setEffectiveRole } = useAuth()
   const toast = useToast()
-  const { leads, fetchLeads, createLead } = useLeads()
+  // v181: geen hele leadlijst meer ophalen; de tellers komen uit RPC dashboard_tellers
+  const { createLead } = useLeads({ autoFetch: false })
+  const [tellers, setTellers] = useState(null)
+  const fetchLeads = useCallback(async () => {
+    const { data, error } = await supabase.rpc('dashboard_tellers')
+    if (!error) setTellers(Object.fromEntries((data || []).map(r => [r.status, Number(r.aantal) || 0])))
+  }, [])
+  useEffect(() => { if (user?.id) fetchLeads() }, [user?.id, fetchLeads])
   const { leadLists: allLeadLists, loading: leadListsLoading } = useLeadLists()
   // v68: accountmanagement-projecten hebben geen belwachtrij - die krijgen een
   // eigen kaart naar /accountmanagement en komen niet in de "start met bellen"-select.
@@ -57,6 +65,9 @@ export default function Dashboard() {
   // v69: beller met het recht "Leads beheren" mag zelf leads importeren voor de
   // projecten waar hij projectbeheerder van is (ImportLeadsModal filtert daarop).
   const [showImport, setShowImport] = useState(false)
+  // v181: eenmaal geopend blijft het importscherm gemount (auto-verrijking loopt door na sluiten)
+  const [importOoit, setImportOoit] = useState(false)
+  useEffect(() => { if (showImport) setImportOoit(true) }, [showImport])
   const [importMode, setImportMode] = useState('import')
 
   // v107: medewerkers met het recht "Accounts aanmaken" (profiles.can_create_users)
@@ -103,28 +114,16 @@ export default function Dashboard() {
 
   // Single-pass stats computation - must be defined before any useEffect that uses it
   const stats = useMemo(() => {
-    let nieuweLeads = 0
-    let terugbelacties = 0
-    let hotLeads = 0
-    let afspraken = 0
-    let deals = 0
-
-    if (!leads || !Array.isArray(leads)) return { nieuweLeads, terugbelacties, hotLeads, afspraken, deals }
-
-    for (const lead of leads) {
-      if (!lead || !lead.status) continue
-      // v37: sollicitanten (campagne type='recruitment') zijn geen sales
-      // leads - de dashboard-tellers gaan alleen over verkoop
-      if (lead.lead_lists?.campaigns?.type === 'recruitment') continue
-      if (lead.status === 'new') nieuweLeads++
-      if (lead.status === 'terugbelafspraak') terugbelacties++
-      if (['new', 'terugbelafspraak', 'later_bellen'].includes(lead.status)) hotLeads++
-      if (lead.status === 'afspraak_gemaakt') afspraken++
-      if (lead.status === 'deal' || lead.status === 'bruto_deal') deals++
+    const t = tellers || {}
+    const n = k => t[k] || 0
+    return {
+      nieuweLeads: n('new'),
+      terugbelacties: n('terugbelafspraak'),
+      hotLeads: n('new') + n('terugbelafspraak') + n('later_bellen'),
+      afspraken: n('afspraak_gemaakt'),
+      deals: n('deal') + n('bruto_deal'),
     }
-
-    return { nieuweLeads, terugbelacties, hotLeads, afspraken, deals }
-  }, [leads])
+  }, [tellers])
 
 
 
@@ -142,6 +141,7 @@ export default function Dashboard() {
     setCreating(true)
     try {
       await createLead(newLead)
+      fetchLeads()
       setNewLead({
         name: '',
         phone: '',
@@ -192,7 +192,7 @@ export default function Dashboard() {
                 ? `Je hebt vandaag ${stats.nieuweLeads} nieuwe leads om op te volgen.`
                 : isManager
                 ? 'Bekijk op Mijn Projecten hoe je bellers presteren.'
-                : `Je hebt ${leads.filter(l => l.status === 'terugbelafspraak').length} terugbelopdrachten voor vandaag.`
+                : `Je hebt ${stats.terugbelacties} terugbelopdrachten voor vandaag.`
               }
             </p>
           </div>
@@ -565,12 +565,12 @@ export default function Dashboard() {
         allowedRoles={rollenVoorMaker(profile)}
       />
 
-      <ImportLeadsModal
+      {importOoit && <Suspense fallback={null}><ImportLeadsModal
         isOpen={showImport}
         initialMode={importMode}
         onClose={() => setShowImport(false)}
         onImported={() => fetchLeads()}
-      />
+      /></Suspense>}
 
     </motion.div>
   )

@@ -45,8 +45,9 @@ function minutesSinceMidnight(d) {
 }
 
 function clamp(n, min, max) { return Math.max(min, Math.min(max, n)) }
+function tijdVan(min) { return `${pad(Math.floor(min / 60))}:${pad(min % 60)}` }
 
-const GRID_START_HOUR = 7
+const GRID_START_HOUR = 8
 const GRID_END_HOUR = 21
 const HOUR_PX = 44
 const GRID_START_MIN = GRID_START_HOUR * 60
@@ -71,6 +72,14 @@ export default function AgendaPickerModal({ accountmanagers, defaultAmId, exclud
   const [blockedSlots, setBlockedSlots] = useState([])
   const [pickedSlot, setPickedSlot] = useState(null) // { dayIdx, startMin }
   const gridBodyRef = useRef(null)
+  // v177: slepen. Druk op een vrij moment (of op het gekozen blok) en sleep:
+  // het blok volgt de muis over dagen en tijden, groen = vrij, rood = kan niet.
+  const scrollRef = useRef(null)
+  const sleepRef = useRef(null)          // { grabMin, laatsteVrij }
+  const laatstePointerRef = useRef('mouse')
+  const netGesleeptRef = useRef(false)
+  const [sleep, setSleep] = useState(null) // { dayIdx, startMin, vrij }
+  const [zweef, setZweef] = useState(null) // { dayIdx, startMin } onder de muis
 
   // v146: een plek die de bezette tijden ophaalt, voor de week EN voor de
   // vrije-momenten-rij (komende 14 dagen).
@@ -216,15 +225,79 @@ export default function AgendaPickerModal({ accountmanagers, defaultAmId, exclud
     return WERKTIJDEN.eindMin - vanaf - bezet
   }), [weekDays, busyByDay])
 
-  function handleGridClick(e, dayIdx) {
-    const gridEl = gridBodyRef.current
-    if (!gridEl) return
-    const gridRect = gridEl.getBoundingClientRect()
-    const rawMin = e.clientY - gridRect.top
-    const snapped = clamp(Math.round(rawMin / SNAP_MIN) * SNAP_MIN, 0, GRID_TOTAL_MIN - SNAP_MIN)
-    const startMin = GRID_START_MIN + snapped
-    if (!slotIsFree(dayIdx, startMin)) return
-    setPickedSlot({ weekKey: currentWeekStart.getTime(), dayIdx, startMin })
+  const PX = HOUR_PX / 60
+  // Plek onder de aanwijzer: dag uit x, tijd uit y (per kwartier).
+  // grabMin = hoe ver onder de bovenkant van het blok je het vast hebt.
+  function plekVan(e, grabMin) {
+    const r = gridBodyRef.current.getBoundingClientRect()
+    const dayIdx = clamp(Math.floor((e.clientX - r.left) / (r.width / 7)), 0, 6)
+    const raw = (e.clientY - r.top) / PX - grabMin
+    const snapped = clamp(Math.round(raw / SNAP_MIN) * SNAP_MIN, 0, GRID_TOTAL_MIN - nieuwMin)
+    return { dayIdx, startMin: GRID_START_MIN + snapped }
+  }
+  const KLIK_GRAB = SNAP_MIN / 2 // een klik valt in het kwartier waar je op klikt
+
+  function sleepBij(e) {
+    const st = sleepRef.current
+    if (!st) return
+    const p = plekVan(e, st.grabMin)
+    const vrij = slotIsFree(p.dayIdx, p.startMin)
+    if (vrij) st.laatsteVrij = p
+    setSleep(prev => (prev && prev.dayIdx === p.dayIdx && prev.startMin === p.startMin && prev.vrij === vrij) ? prev : { ...p, vrij })
+    // dicht bij de rand: de agenda schuift mee
+    const sc = scrollRef.current
+    if (sc) {
+      const sr = sc.getBoundingClientRect()
+      if (e.clientY > sr.bottom - 30) sc.scrollTop += 14
+      else if (e.clientY < sr.top + 70) sc.scrollTop -= 14
+    }
+  }
+
+  function handlePointerDown(e) {
+    laatstePointerRef.current = e.pointerType || 'mouse'
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    if (!gridBodyRef.current) return
+    const hier = plekVan(e, 0)
+    const r = gridBodyRef.current.getBoundingClientRect()
+    const minOnder = GRID_START_MIN + (e.clientY - r.top) / PX
+    const opBlok = pickedInDezeWeek && pickedSlot.dayIdx === hier.dayIdx &&
+      minOnder >= pickedSlot.startMin && minOnder <= pickedSlot.startMin + nieuwMin
+    // Op een aanraakscherm scrolt een veeg de agenda; slepen kan daar alleen
+    // aan het gekozen blok zelf. Een tik kiest (zie handleTap).
+    netGesleeptRef.current = false
+    if (e.pointerType !== 'mouse' && !opBlok) return
+    e.preventDefault()
+    try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* oude browser */ }
+    sleepRef.current = { grabMin: opBlok ? minOnder - pickedSlot.startMin : KLIK_GRAB, laatsteVrij: null }
+    setZweef(null)
+    sleepBij(e)
+  }
+
+  function handlePointerMove(e) {
+    if (sleepRef.current) { sleepBij(e); return }
+    if (e.pointerType !== 'mouse' || !gridBodyRef.current) return
+    const p = plekVan(e, KLIK_GRAB)
+    const vrij = slotIsFree(p.dayIdx, p.startMin)
+    setZweef(prev => !vrij ? null : (prev && prev.dayIdx === p.dayIdx && prev.startMin === p.startMin) ? prev : p)
+  }
+
+  function handlePointerUp() {
+    const st = sleepRef.current
+    if (!st) return
+    sleepRef.current = null
+    netGesleeptRef.current = true
+    setSleep(null)
+    // losgelaten op bezette tijd: het blok gaat naar de laatste vrije plek
+    if (st.laatsteVrij) setPickedSlot({ weekKey: currentWeekStart.getTime(), ...st.laatsteVrij })
+  }
+
+  // Tik op een aanraakscherm (de muis loopt via pointerdown/up)
+  function handleTap(e) {
+    // de klik die direct na een sleep komt telt niet
+    if (netGesleeptRef.current) { netGesleeptRef.current = false; return }
+    if (laatstePointerRef.current === 'mouse' || !gridBodyRef.current) return
+    const p = plekVan(e, KLIK_GRAB)
+    if (slotIsFree(p.dayIdx, p.startMin)) setPickedSlot({ weekKey: currentWeekStart.getTime(), ...p })
   }
 
   const pickedDate = useMemo(() => {
@@ -277,7 +350,7 @@ export default function AgendaPickerModal({ accountmanagers, defaultAmId, exclud
         </div>
 
         <div style={{ padding: '4px 22px 0', fontSize: '0.78rem', color: 'var(--text-muted)', display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
-          <span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 3, background: 'var(--primary)', marginRight: 6, verticalAlign: 'middle' }} />Klik een vrij moment aan</span>
+          <span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 3, background: 'var(--primary)', marginRight: 6, verticalAlign: 'middle' }} />Klik op een vrij moment, of sleep het blok</span>
           <span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 3, background: 'rgba(239,68,68,0.55)', marginRight: 6, verticalAlign: 'middle' }} />Bezet / afspraak</span>
           <span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 3, background: 'rgba(148,163,184,0.4)', marginRight: 6, verticalAlign: 'middle' }} />Geblokkeerd</span>
           <span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 3, background: 'var(--bg-elevated)', border: '1px solid var(--border)', marginRight: 6, verticalAlign: 'middle' }} />Buiten werktijd (ma-vr {formatTime(new Date(0, 0, 0, 0, WERKTIJDEN.startMin))} tot {formatTime(new Date(0, 0, 0, 0, WERKTIJDEN.eindMin))})</span>
@@ -312,7 +385,7 @@ export default function AgendaPickerModal({ accountmanagers, defaultAmId, exclud
           </div>
         )}
 
-        <div style={{ flex: 1, overflow: 'auto', padding: '12px 22px 0' }}>
+        <div ref={scrollRef} style={{ flex: 1, overflow: 'auto', padding: '12px 22px 0' }}>
           {!selectedAmId ? (
             <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>Geen accountmanager beschikbaar.</div>
           ) : (
@@ -352,7 +425,11 @@ export default function AgendaPickerModal({ accountmanagers, defaultAmId, exclud
                   ))}
                 </div>
 
-                <div ref={gridBodyRef} style={{ gridColumn: '2 / -1', display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', position: 'relative', height: GRID_HEIGHT, borderLeft: '1px solid var(--border)' }}>
+                <div ref={gridBodyRef}
+                  onPointerDown={handlePointerDown} onPointerMove={handlePointerMove}
+                  onPointerUp={handlePointerUp} onPointerCancel={handlePointerUp}
+                  onPointerLeave={() => setZweef(null)} onClick={handleTap}
+                  style={{ gridColumn: '2 / -1', display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', position: 'relative', height: GRID_HEIGHT, borderLeft: '1px solid var(--border)', userSelect: 'none', WebkitUserSelect: 'none', cursor: sleep ? 'grabbing' : 'pointer' }}>
                   {HOURS_DISPLAY.map((h, i) => (
                     <div key={h} style={{ position: 'absolute', left: 0, right: 0, top: i * HOUR_PX, borderTop: '1px solid var(--border)', opacity: 0.5 }} />
                   ))}
@@ -364,8 +441,7 @@ export default function AgendaPickerModal({ accountmanagers, defaultAmId, exclud
                   {weekDays.map((d, dayIdx) => (
                     <div
                       key={dayIdx}
-                      onClick={e => handleGridClick(e, dayIdx)}
-                      style={{ position: 'relative', borderRight: '1px solid var(--border)', cursor: 'crosshair' }}
+                      style={{ position: 'relative', borderRight: '1px solid var(--border)' }}
                     >
                       {/* v146: buiten werktijd en verleden grijs, niet aanklikbaar */}
                       {(() => {
@@ -401,19 +477,34 @@ export default function AgendaPickerModal({ accountmanagers, defaultAmId, exclud
                         )
                       })}
 
-                      {pickedInDezeWeek && pickedSlot.dayIdx === dayIdx && (() => {
-                        const top = (pickedSlot.startMin - GRID_START_MIN) * (HOUR_PX / 60)
-                        const height = nieuwMin * (HOUR_PX / 60)
+                      {/* v177: waar een klik terechtkomt */}
+                      {!sleep && zweef && zweef.dayIdx === dayIdx && !(pickedInDezeWeek && pickedSlot.dayIdx === dayIdx && pickedSlot.startMin === zweef.startMin) && (
+                        <div style={{
+                          position: 'absolute', left: 2, right: 2, top: (zweef.startMin - GRID_START_MIN) * PX, height: nieuwMin * PX,
+                          border: '2px dashed var(--primary)', background: 'var(--accent-soft)', borderRadius: 6,
+                          padding: '1px 6px', fontSize: '0.7rem', fontWeight: 700, color: 'var(--primary)', pointerEvents: 'none', zIndex: 4
+                        }}>{tijdVan(zweef.startMin)}</div>
+                      )}
+
+                      {(() => {
+                        // tijdens slepen volgt het blok de aanwijzer, anders staat het op de gekozen plek
+                        const blok = sleep ? sleep : (pickedInDezeWeek ? pickedSlot : null)
+                        if (!blok || blok.dayIdx !== dayIdx) return null
+                        const kanNiet = !!sleep && !sleep.vrij
+                        const kleur = kanNiet ? '#EF4444' : 'var(--primary)'
                         return (
                           <div style={{
-                            position: 'absolute', left: 2, right: 2, top, height,
-                            background: 'var(--primary)', opacity: 0.85, borderRadius: 6,
-                            padding: '2px 6px', fontSize: '0.7rem', fontWeight: 700,
-                            color: 'var(--text-on-accent)', pointerEvents: 'none',
-                            boxShadow: '0 0 0 2px var(--primary)'
+                            position: 'absolute', left: 2, right: 2, top: (blok.startMin - GRID_START_MIN) * PX, height: nieuwMin * PX,
+                            background: kleur, opacity: sleep ? 0.92 : 0.85, borderRadius: 6,
+                            padding: '2px 6px', fontSize: '0.7rem', fontWeight: 700, lineHeight: 1.25, overflow: 'hidden',
+                            color: kanNiet ? '#fff' : 'var(--text-on-accent)', zIndex: 5,
+                            cursor: sleep ? 'grabbing' : 'grab', touchAction: 'none',
+                            boxShadow: sleep ? '0 6px 18px rgba(0,0,0,0.45)' : `0 0 0 2px ${kleur}`,
+                            transition: 'top 70ms ease-out, box-shadow 120ms ease'
                           }}>
-                            <Check size={11} style={{ marginRight: 3, verticalAlign: 'middle' }} />
-                            {formatTime(pickedDate)}
+                            {!kanNiet && <Check size={11} style={{ marginRight: 3, verticalAlign: 'middle' }} />}
+                            {tijdVan(blok.startMin)} - {tijdVan(blok.startMin + nieuwMin)}
+                            {kanNiet && <div>Niet vrij</div>}
                           </div>
                         )
                       })()}
@@ -433,7 +524,7 @@ export default function AgendaPickerModal({ accountmanagers, defaultAmId, exclud
           <div style={{ fontSize: '0.85rem', color: 'var(--text-primary)' }}>
             {pickedDate
               ? <>Gekozen: <strong style={{ textTransform: 'capitalize' }}>{formatDateNl(pickedDate)}</strong> om <strong>{formatTime(pickedDate)}</strong> ({appointmentLabel(type)}, {duurTekst(nieuwMin)})</>
-              : <span style={{ color: 'var(--text-muted)' }}>Nog geen moment gekozen</span>}
+              : <span style={{ color: 'var(--text-muted)' }}>Nog geen moment gekozen. Klik op een vrij moment of sleep.</span>}
           </div>
           <button
             onClick={handleConfirm}

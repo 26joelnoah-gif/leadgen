@@ -139,3 +139,6 @@
     -webkit-backdrop-filter: none !important;
   }
 }
+
+/* v177: knop Afronden + "Nog invullen" in de afboek-popup: velden die eronder door scrollen mogen niet doorschijnen */
+[data-design="v2"][data-skin="glas"] .wi-afronden { backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }

@@ -144,7 +144,7 @@ export default function VrijeMomenten({ amId, type, value, onPick, excludeLeadId
             })}
           </div>
           {huidig && huidig.tijden.length > 0 && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(62px, 1fr))', gap: 6, maxHeight: 118, overflowY: 'auto', marginTop: 4 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(62px, 1fr))', gap: 6, maxHeight: 172, overflowY: 'auto', marginTop: 4 }}>
               {huidig.tijden.map(t => {
                 const actief = gekozenSleutel === huidig.sleutel && gekozenTijd === tijdTekst(t)
                 return (

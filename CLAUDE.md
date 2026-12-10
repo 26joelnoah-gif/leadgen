@@ -1825,3 +1825,99 @@ Twee-zijdig platform:
   + "zelfde org"-policy, of een restrictive policy via campaigns/profiles.
   Niet afgeschermd (bewust, algemeen): flow_settings, news_items.
   Migratie: supabase/migrations/migration_v176_organisatie_scheiding.sql.
+
+- **AFSPRAAK AFRONDEN ZEGT WAT ONTBREEKT, TIJDEN TOT 20:00, SLEPEN IN DE
+  AGENDAKEUZE (v177, 2026-12-09, geen migratie):** aanleiding: een beller kreeg
+  een afspraak "niet doorgedrukt". De knop AFRONDEN was uitgeschakeld zonder
+  dat je het zag (zelfde kleur) en lag over de onderste velden heen, dus de
+  tekst bij "Anders" en de vraag "Is de beslisser erbij?" (settertool) waren
+  niet in beeld.
+  1. WorkInterface: `afboekOntbreekt` (lijst met wat nog mist, op 1 plek) +
+     `klikAfronden`. Boven de knop staat "Nog invullen: ..."; de knop is dan
+     lichter maar WEL aanklikbaar en geeft dezelfde melding. Knop + regel
+     zitten samen in `.wi-afronden` (sticky, dichte ondergrond).
+     REGEL: een nieuw verplicht veld in de afboek-popup = ook een regel in
+     afboekOntbreekt. Nooit een knop stil uitschakelen.
+  2. WERKTIJDEN loopt tot 20:00 (was 18:00); een afspraak moet voor 20:00
+     klaar zijn. Geldt voor VrijeMomenten, AgendaPickerModal, /aanbrengen en de
+     groene banden op /agenda (grid standaard 08-20).
+  3. AgendaPickerModal ("Hele week"): druk op een vrij moment of op het gekozen
+     blok en sleep, over dagen en tijden (per kwartier). Groen = vrij, rood =
+     niet vrij; loslaten op bezette tijd zet het blok op de laatste vrije plek.
+     Onder de muis zie je waar een klik komt. Op een telefoon: tikken kiest,
+     slepen kan aan het blok zelf. Pointer events op gridBodyRef, geen library.
+
+- **TERUGBELAFSPRAAK: DATUM EN TIJD VERPLICHT (v178, 2026-12-09, geen migratie):**
+  melding Noah: "bij terugbelverzoek wordt hij niet direct afgeboekt, info slaat
+  wel op". Oorzaak: een terugbelafspraak ZONDER moment (next_contact_date leeg)
+  telt in claim_next_lead als "nu aan de beurt" en staat bovenaan voor de eigen
+  beller. Na Afronden kreeg de beller dus dezelfde lead meteen terug (Omar boekte
+  Vloerstripper 3x af in 1 minuut). De afboeking zelf stond er wel.
+  Fix: WorkInterface afboekOntbreekt + handleFinalDisposition eisen bij
+  'terugbelafspraak' een datum en tijd. claim_next_lead is NIET aangepast.
+  Op 09-12 stonden er nog 10 terugbelafspraken zonder moment in de database.
+
+- **MAIL OPT-IN ZICHTBAAR OP HET BORD (v179, 2026-12-10, geen migratie):**
+  vraag Noah: een lead met opt-in die op geen interesse wordt afgeboekt moet
+  als "geen interesse, wel mail opt-in" terug te vinden zijn. De opslag klopte
+  al (v175): leads.mail_opt_in_at op de lead + kopie in de lijst "Maillijst"
+  (status 'mailen'); een afboeking raakt de kopie niet. Alleen blacklist meldt
+  ook de kopie af (afmeldlijst, v98), dat is bewust. Nieuw in LeadBoard.jsx:
+  chip "Mail opt-in" (bij status geen_interesse: "Geen interesse, wel mail
+  opt-in") en filter "Mail opt-in (n)". GEEN nieuwe status: geen_interesse
+  blijft geen_interesse, dus rapportage en wachtrij veranderen niet.
+
+- **NOTITIE BIJ AFBOEKEN GAAT MEE NAAR DE MAILLIJST (v180, 2026-12-10, migratie
+  toegepast):** flow bij "geen interesse, wel mail": beller drukt OPT-IN MAIL
+  (v175, kopie in "Maillijst"), boekt daarna gewoon af (bv. GEEN INTERESSE) en
+  gaat door naar de volgende lead. Geen aparte afboekreden (besluit Noah).
+  Trigger tr_call_logs_optin_notitie (AFTER INSERT op call_logs, functie
+  public.optin_notitie_naar_maillijst, security definer, systeemvlag rond de
+  update) zet de notitie van die afboeking onderaan de notitie van de kopie:
+  "[Afgeboekt als geen interesse door X op dd-mm-jjjj uu:mm] <notitie>". Alleen
+  als de lead mail_opt_in_at heeft, de call_log een notitie heeft en binnen
+  12 uur na de opt-in valt (vanaf 5 min ervoor). Een fout in de trigger laat de
+  afboeking altijd doorgaan. Ongedaan maken (v166b) haalt de regel op de kopie
+  NIET weg. Geen frontend-wijziging. Getest met rollback op een echte opt-in-lead.
+  Migratie: supabase/migrations/migration_v180_optin_notitie_maillijst.sql.
+
+- **SNELLER + APP OP HET BEGINSCHERM + RUSTIG BELSCHERM (v181, 2026-12-10,
+  migratie toegepast):** wens Noah: helemaal vanaf de telefoon werken, en de
+  app moet sneller.
+  1. Leads niet meer altijd ophalen. `useLeads({ autoFetch: false })` haalt
+     NIET de hele leadlijst op (en ververst hem ook niet na een afboeking).
+     Gebruikt door het belscherm (WorkInterface) en het Dashboard. Voorheen
+     haalde de app bij elke pagina ~3.700 leads (select '*') op, en het
+     Dashboard daarna nog een keer, plus na elke afboeking opnieuw.
+     Belscherm: wachtrij via claim_next_lead (al zo), teller "Nog n in
+     wachtrij" via telWachtrij() (alleen count, head:true, zelfde regels).
+     Dashboard: RPC `public.dashboard_tellers()` (security invoker, aantal per
+     status, zonder recruitment).
+     REGEL: een scherm dat alleen tellers of 1 lead nodig heeft gebruikt
+     autoFetch: false, nooit de volle lijst.
+  2. Kleiner startbestand: WorkInterface en Chat laden lazy (laadPagina in
+     App.jsx). Het belscherm wordt pas gemount als isWorking waar is (cleanup
+     bij sluiten blijft gelijk: unmount = releaseMyLeads). laadAlvast haalt ze
+     stil vooraf op. ImportLeadsModal laadt pas bij openen (Dashboard; blijft
+     daarna gemount i.v.m. auto-verrijking). vite.config.js manualChunks:
+     vendor-react / -supabase / -motion / -router / -icons, die blijven na een
+     deploy in de cache. index-*.js: 998 kB -> 224 kB.
+  3. App op het beginscherm (PWA): public/manifest.webmanifest, iconen
+     icon-192/512 + maskable, meta-tags in index.html (viewport-fit=cover,
+     apple-mobile-web-app-*). public/sw.js (alleen in productie geregistreerd,
+     main.jsx): /assets/* eerst uit de cache (max 200 bestanden), pagina's
+     eerst van het netwerk (zonder netwerk de laatste index.html). Supabase,
+     version.json en andere domeinen gaan NOOIT via de cache. netlify.toml:
+     /assets/* immutable, sw.js en version.json no-cache.
+     REGEL: in sw.js nooit API-verzoeken of version.json cachen.
+  4. Belscherm (alleen design v2): middenstuk = src/components/belscherm/
+     LeadPaneel.jsx. Geen groot notitieveld meer: knop "+ Notitie" opent een
+     venster, de notitie komt als regel "[datum Voornaam] tekst" onderaan
+     leads.notes en wordt meteen opgeslagen via saveLeadEdits(overrides).
+     Notities staan nieuwste bovenaan. Gegevens aanpassen via knop
+     (venster met alle velden). Computer: 2 vakken (notities + gesprekken,
+     gegevens) die zelf scrollen; de pagina scrollt niet. Telefoon: vak met de
+     laatste 3 notities + knoppen Notitie / Gegevens / Historie. Kopbalk op de
+     telefoon op 1 regel (Sluiten = kruisje). CSS: blok v181 in design-v2.css
+     (.wi-main-v2, .lp-*). De oude v1-weergave is ongewijzigd.
+  Migratie: supabase/migrations/migration_v181_dashboard_tellers.sql.

@@ -354,3 +354,61 @@
 .wi-terugdraai-knop:hover:not(:disabled) { background: var(--accent); color: var(--text-on-accent); }
 .wi-terugdraai-knop:disabled { opacity: 0.5; cursor: wait; }
 @media (max-width: 1023px) { .wi-terugdraai { margin: 0 12px 8px; } .wi-terugdraai-knop { min-height: 44px; } }
+
+/* ===== v181: rustig belscherm zonder scrollen, notitie = knop (LeadPaneel) ===== */
+[data-design="v2"] .wi-main-v2 { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 12px 24px; }
+[data-design="v2"] .lp { flex: 1 1 auto; min-height: 0; display: flex; gap: 14px; }
+[data-design="v2"] .lp-pc { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+[data-design="v2"] .lp-tel { flex-direction: column; gap: 8px; }
+[data-design="v2"] .lp-kaart { min-height: 0; display: flex; flex-direction: column; background: var(--bg-card); border: 1px solid var(--border-subtle, var(--border)); border-radius: 14px; overflow: hidden; }
+[data-design="v2"] .lp-tel .lp-kaart { flex: 1 1 auto; }
+[data-design="v2"] .lp-kop { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border-subtle, var(--border)); }
+[data-design="v2"] .lp-kop-rechts { display: flex; align-items: center; gap: 8px; }
+[data-design="v2"] .lp-titel { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 0.85rem; color: var(--text-secondary); }
+[data-design="v2"] .lp-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 10px 14px 12px; }
+[data-design="v2"] .lp-notities { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+[data-design="v2"] .lp-notities li { font-size: 0.9rem; line-height: 1.45; color: var(--text-primary); padding: 7px 10px; border-radius: 9px; background: var(--bg-elevated); white-space: pre-wrap; overflow-wrap: anywhere; }
+[data-design="v2"] .lp-tel .lp-notities li { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+[data-design="v2"] .lp-leeg { margin: 0; color: var(--text-muted); font-size: 0.88rem; }
+[data-design="v2"] .lp-gegevens { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+[data-design="v2"] .lp-gegevens div { display: grid; grid-template-columns: 82px minmax(0, 1fr); gap: 8px; font-size: 0.9rem; }
+[data-design="v2"] .lp-gegevens dt { color: var(--text-muted); font-size: 0.78rem; font-weight: 600; padding-top: 2px; }
+[data-design="v2"] .lp-gegevens dd { margin: 0; color: var(--text-primary); overflow-wrap: anywhere; }
+[data-design="v2"] .lp-gegevens a { color: var(--accent); text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+[data-design="v2"] .lp-knoppen { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 8px; flex-shrink: 0; }
+.lp-knop { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--border-strong, var(--border)); background: var(--bg-elevated); color: var(--text-primary); font: 700 0.88rem/1 inherit; font-family: inherit; cursor: pointer; white-space: nowrap; }
+.lp-knop.is-hoofd { background: var(--accent); color: var(--text-on-accent); border-color: transparent; }
+.lp-knop.is-breed { width: 100%; min-height: 48px; font-size: 1rem; }
+.lp-knop:disabled { opacity: 0.5; cursor: default; }
+[data-design="v2"] .lp-kop .lp-knop { min-height: 32px; padding: 0 12px; font-size: 0.82rem; }
+
+/* venster (notitie / gegevens / alles): op de telefoon een blad onderin */
+.lp-achter { position: fixed; inset: 0; z-index: 10050; background: rgba(0, 0, 0, 0.55); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.lp-venster { width: min(560px, 100%); max-height: min(86vh, 760px); display: flex; flex-direction: column; background: #151A19; color: var(--text-primary); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45); overflow: hidden; }
+[data-theme="light"] .lp-venster { background: #FFFFFF; }
+.lp-venster-kop { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--border); font-size: 1rem; }
+.lp-x { background: none; border: 0; color: var(--text-secondary); cursor: pointer; padding: 6px; border-radius: 8px; display: inline-flex; }
+.lp-venster-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.lp-venster-voet { padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--border); }
+.lp-tekst { width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-elevated); color: var(--text-primary); font-size: 1rem; line-height: 1.45; resize: vertical; font-family: inherit; }
+.lp-label { display: block; font-size: 0.7rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 4px; }
+.lp-eerder .lp-notities, .lp-venster .lp-notities { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.lp-venster .lp-notities li { font-size: 0.9rem; line-height: 1.45; padding: 7px 10px; border-radius: 9px; background: var(--bg-elevated); white-space: pre-wrap; overflow-wrap: anywhere; }
+.lp-velden { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+.lp-velden label { display: block; min-width: 0; }
+.lp-velden label.is-breed { grid-column: 1 / -1; }
+.lp-velden input { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg-elevated); color: var(--text-primary); font-size: 1rem; font-family: inherit; }
+.lp-verborgen { display: block; padding: 9px 10px; border: 1px dashed var(--danger); border-radius: 9px; color: var(--danger); font-size: 0.85rem; font-weight: 700; }
+
+@media (max-width: 768px) {
+  [data-design="v2"] .wi-main-v2 { padding: 8px 10px; }
+  [data-design="v2"] .wi-topbar { flex-wrap: nowrap !important; padding: 6px 10px !important; }
+  [data-design="v2"] .wi-top-links { gap: 6px !important; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  [data-design="v2"] .wi-top-links::-webkit-scrollbar { display: none; }
+  [data-design="v2"] .wi-top-links > * { flex-shrink: 0; }
+  [data-design="v2"] .wi-top-tekst { display: none; }
+  [data-design="v2"] .wi-top-close { padding: 6px 8px !important; flex-shrink: 0; }
+  .lp-achter { align-items: flex-end; padding: 0; }
+  .lp-venster { width: 100%; max-height: 88vh; border-radius: 18px 18px 0 0; border-bottom: 0; }
+  .lp-tekst, .lp-velden input { font-size: 16px; } /* iOS zoomt niet in bij 16px */
+}

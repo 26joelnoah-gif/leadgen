@@ -17,6 +17,7 @@ import { MailStatusBriefing } from './MailStatus'
 import OvergenomenBanner from './OvergenomenBanner' // v145
 import { KlantBlok } from './Klanten' // v162
 import { designVoor } from '../lib/design' // v148
+import LeadPaneel from './belscherm/LeadPaneel' // v181
 import BelHero from './belscherm/BelHero' // v149
 import DoelChip from './belscherm/DoelChip' // v150
 import BereikChip from './belscherm/BereikChip' // v150
@@ -155,9 +156,26 @@ const CopyButton = ({ text, label }) => {
   )
 }
 
+// v181: aantal belbare leads in een lijst, alleen geteld (head: true).
+async function telWachtrij({ listId, backoffice, userId, eindStatussen }) {
+  try {
+    const nu = new Date().toISOString()
+    let q = supabase.from('leads').select('id', { count: 'exact', head: true })
+      .eq('lead_list_id', listId)
+      .is('deleted_at', null)
+      .is('klant_id', null)
+    q = backoffice ? q.eq('status', 'bruto_deal') : q.not('status', 'in', `(${eindStatussen.join(',')})`)
+    q = q.or(`and(or(next_contact_date.is.null,next_contact_date.lte."${nu}"),or(geen_gehoor_reeks.is.null,geen_gehoor_reeks.lt.5),or(locked_by.is.null,locked_by.eq.${userId}))`)
+    const { count, error } = await q
+    if (error) return null
+    return count ?? null
+  } catch { return null }
+}
+
 export default function WorkInterface() {
   const { isWorking, toggleWorkingMode, workingLead, workingListId, sessionCallCount, profile, user } = useAuth()
-  const { leads, updateLeadStatus, logActivity, handleLeadDisposition, claimNextLead, claimNextBackofficeLead, releaseMyLeads, releaseLead } = useLeads()
+  // v181: autoFetch uit - het belscherm haalt niet meer alle leads op (wachtrij via claim_next_lead, teller via telWachtrij)
+  const { logActivity, handleLeadDisposition, claimNextLead, claimNextBackofficeLead, releaseMyLeads, releaseLead } = useLeads({ autoFetch: false })
   const toast = useToast()
 
   // v71: een mislukte afboeking blijft hier staan tot hij gelukt is. Vroeger
@@ -271,16 +289,9 @@ export default function WorkInterface() {
   // v107: 'remote_thuis' (sollicitant wil thuiswerken) is hier ook een eindstatus -
   // zelfde regel als claim_next_lead in de database.
   const DONE_STATUSES = ['deal', 'bruto_deal', 'afspraak_gemaakt', 'geen_interesse', 'onjuiste_timing', 'verkeerd_nummer', 'cold', 'terugbelafspraak', 'remote_thuis']
-  const listLeads = workingListId
-    ? leads.filter(l =>
-        l.lead_list_id === workingListId &&
-        (isBackofficeMode ? l.status === 'bruto_deal' : !DONE_STATUSES.includes(l.status)) &&
-        (!l.next_contact_date || new Date(l.next_contact_date) <= new Date()) &&
-        (l.geen_gehoor_reeks || 0) < 5 && // v131: 5x geen gehoor = niet bereikbaar
-        !l.klant_id && // v162: bestaande klant, nooit in de wachtrij
-        (!l.locked_by || l.locked_by === user?.id)
-      )
-    : []
+  // v181: de teller "Nog n in wachtrij" komt uit een telling in de database
+  // (alleen het aantal, geen rijen). Zelfde regels als hierboven.
+  const [wachtrijAantal, setWachtrijAantal] = useState(null)
 
   // v21: de volgende lead wordt ATOMISCH geclaimd in de database
   // (claim_next_lead). Twee bellers op dezelfde lijst krijgen daardoor
@@ -317,6 +328,15 @@ export default function WorkInterface() {
     })
     return () => { cancelled = true }
   }, [isWorking, workingListId, isBackofficeMode])
+
+  // v181: wachtrij tellen bij elke nieuwe lead (geen hele leadlijst meer ophalen)
+  useEffect(() => {
+    if (!isWorking || !workingListId || workingLead) { setWachtrijAantal(null); return }
+    let weg = false
+    telWachtrij({ listId: workingListId, backoffice: isBackofficeMode, userId: user?.id, eindStatussen: DONE_STATUSES })
+      .then(n => { if (!weg) setWachtrijAantal(n) })
+    return () => { weg = true }
+  }, [isWorking, workingListId, workingLead, isBackofficeMode, claimedLead?.id])
 
   // Bij het sluiten van de belmodus: alle eigen locks vrijgeven,
   // zodat collega's de niet-afgehandelde lead direct kunnen oppakken
@@ -644,7 +664,7 @@ export default function WorkInterface() {
 
   const listName = listDisplayName || (workingListId ? 'Lijst' : 'Direct')
   const isListMode = !!workingListId && !workingLead
-  const progress = isListMode ? { remaining: listLeads.length } : null
+  const progress = isListMode && wachtrijAantal != null ? { remaining: wachtrijAantal } : null
 
   // Bezig met claimen van de volgende lead
   if (!currentLead && claiming) {
@@ -690,11 +710,14 @@ export default function WorkInterface() {
     )
   }
 
-  const saveLeadEdits = async () => {
+  // v181: overrides = waarden die nog niet in de state staan (bv. een nieuwe
+  // notitie uit het notitievenster, net gezet met setEditableLead)
+  const saveLeadEdits = async (overrides = null) => {
+    const bron = overrides ? { ...editableLead, ...overrides } : editableLead
     // Website altijd opgeschoond opslaan (kort en klikbaar)
-    const cleaned = editableLead.website
-      ? { ...editableLead, website: normalizeWebsite(editableLead.website) }
-      : editableLead
+    const cleaned = bron.website
+      ? { ...bron, website: normalizeWebsite(bron.website) }
+      : bron
     // v63: alleen de velden meesturen die de beller zelf heeft gewijzigd,
     // zodat intussen verrijkte/aangepaste velden niet worden overschreven.
     const base = baselineRef.current || currentLead || {}
@@ -1170,6 +1193,46 @@ export default function WorkInterface() {
     appointmentSentiment
   )
 
+  // v177: wat moet er nog ingevuld worden voor deze afboeking? De knop
+  // "Afronden" was grijs zonder uitleg en lag over de onderste velden heen,
+  // dus een beller zag niet dat "beslisser" of de tekst bij "Anders" nog miste.
+  const afboekOntbreekt = (() => {
+    const uit = []
+    const d = selectedDisposition
+    if (d === 'wil_annuleren' && !dispositionNotes.trim()) uit.push('reden van annulering')
+    if (d === 'nieuw_kwartaal' && !gekozenKwartaal) uit.push('kwartaal')
+    if (d === 'terugbelafspraak' && !(editableLead.contact_person || '').trim()) uit.push('naam contactpersoon')
+    // v178: zonder moment gaf de wachtrij (claim_next_lead) dezelfde lead meteen
+    // weer terug aan de beller. Het leek dan alsof er niet was afgeboekt.
+    if (d === 'terugbelafspraak' && !nextContactDate) uit.push('datum en tijd van terugbellen')
+    if (d === 'afspraak_gemaakt' && (appointmentSchedulingEnabled || setterActief)) {
+      if (setterActief && !selectedAmId) uit.push(setterToolDef?.rolCloser || 'accountmanager')
+      if (!nextContactDate) uit.push('datum en tijd')
+      else if (appointmentSchedulingEnabled && conflictWarning) uit.push('een ander moment (dit moment is bezet)')
+    }
+    if (d === 'afspraak_gemaakt' && appointmentSchedulingEnabled) {
+      if (!(editableLead.contact_person || '').trim()) uit.push('contactpersoon')
+      if (!isVideocall && !(editableLead.address || '').trim()) uit.push('straat')
+      if (!isVideocall && !(editableLead.city || '').trim()) uit.push('plaats')
+      if (!appointmentSentiment) uit.push('hoe de klant erin staat')
+    }
+    if (d === 'afspraak_gemaakt' && setterActief) {
+      const k = setterKaart || {}
+      if (!k.interesse?.length) uit.push('interesse')
+      else if (k.interesse.includes('anders') && !k.interesseAnders?.trim()) uit.push('waar de klant interesse in heeft (bij Anders)')
+      if (k.beslisser !== true && k.beslisser !== false) uit.push('beslisser bij de afspraak: ja of nee')
+      else if (k.beslisser === false && !k.medeBeslisser?.trim()) uit.push('naam mede-beslisser')
+    }
+    return uit
+  })()
+  const klikAfronden = () => {
+    if (afboekOntbreekt.length > 0) {
+      toast(`Nog invullen: ${afboekOntbreekt.join(', ')}`, 'error', 7000)
+      return
+    }
+    handleFinalDisposition()
+  }
+
   const handleFinalDisposition = async () => {
     if (!selectedDisposition) return
     // v99: eerst naar de kwartaallijst verplaatsen (database rekent de
@@ -1190,6 +1253,10 @@ export default function WorkInterface() {
     if (selectedDisposition === 'terugbelafspraak') {
       const contactpersoon = (editableLead.contact_person || '').trim()
       if (!contactpersoon) return
+      if (!nextContactDate) {
+        toast('Kies wanneer je terugbelt (datum en tijd)', 'error', 6000)
+        return
+      }
       const telefoonnummer = (editableLead.phone || '').trim()
       const changes = {}
       if (contactpersoon !== (currentLead.contact_person || '').trim()) changes.contact_person = contactpersoon
@@ -1301,10 +1368,10 @@ export default function WorkInterface() {
     </>
   )
 
-  const renderCallHistory = () => {
+  const renderCallHistory = (vrij = false) => {
     if (callHistory.length === 0) return null
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: isMobile ? '160px' : '140px', overflowY: 'auto' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', ...(vrij ? { marginTop: 10 } : { maxHeight: isMobile ? '160px' : '140px', overflowY: 'auto' }) }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text-muted)', fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '1px' }}>
           <History size={12} /> Vorige gesprekken ({callHistory.length})
         </div>
@@ -1379,10 +1446,10 @@ export default function WorkInterface() {
 
           {/* Top Header */}
           <header className="wi-topbar" style={{ background: 'var(--primary-dark)', color: 'var(--text-on-accent)', padding: isMobile ? '8px 12px' : '8px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-4 wi-top-links">
                <h2 className="wi-top-title" style={{ margin: 0, fontSize: '1.2rem', display: 'flex', gap: '8px', alignItems: 'center', fontWeight: 700 }}>
                  <Phone size={18} />
-                 {isBackofficeMode ? 'Backoffice - Monteur inplannen' : 'Belmodus'}
+                 <span className="wi-top-tekst">{isBackofficeMode ? 'Backoffice - Monteur inplannen' : 'Belmodus'}</span>
                </h2>
                <span className="wi-top-chip" style={{ background: 'var(--secondary)', color: 'var(--primary-dark)', padding: '2px 8px', borderRadius: '4px', fontSize: '0.8rem', fontWeight: 'bold' }}>Vandaag: {todayCalls}</span>
                {/* v150: eigen dagdoel (klik om te zetten) en live bereik */}
@@ -1394,7 +1461,7 @@ export default function WorkInterface() {
                  </span>
                )}
             </div>
-            <button className="wi-top-close" onClick={klikStoppen} style={{ background: 'transparent', border: '1px solid var(--border-strong)', color: 'var(--text-primary)', padding: '4px 12px', borderRadius: '4px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}><X size={16} /> Sluiten</button>
+            <button className="wi-top-close" onClick={klikStoppen} style={{ background: 'transparent', border: '1px solid var(--border-strong)', color: 'var(--text-primary)', padding: '4px 12px', borderRadius: '4px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}><X size={16} /> <span className="wi-top-tekst">Sluiten</span></button>
           </header>
 
           {/* Sub Header */}
@@ -1534,9 +1601,25 @@ export default function WorkInterface() {
               lead={currentLead} setterNaam={profile?.full_name} isMobile={isMobile} />
           )}
 
-          <main style={{ flex: '1 0 auto', padding: isMobile ? '12px' : '14px 24px', display: 'flex', flexDirection: 'column' }}>
+          <main className={isV2 ? 'wi-main-v2' : undefined} style={isV2 ? undefined : { flex: '1 0 auto', padding: isMobile ? '12px' : '14px 24px', display: 'flex', flexDirection: 'column' }}>
 
-            {isMobile ? (
+            {isV2 ? (
+              /* v181: rustig middenstuk zonder scrollen. Notitie = knop. */
+              <LeadPaneel
+                lead={editableLead}
+                isMobile={isMobile}
+                magBellen={magBellen}
+                pogingen={currentLead.contact_attempts || 0}
+                labelVoor={label => isRecruitmentCampaign ? (RECRUITMENT_FIELD_LABELS[label] || label) : (isBackofficeMode ? (BACKOFFICE_FIELD_LABELS[label] || label) : label)}
+                onVeld={(veld, waarde) => setEditableLead(prev => ({ ...prev, [veld]: waarde }))}
+                onOpslaan={async (overrides) => {
+                  try { return await saveLeadEdits(overrides) } catch (err) { toast(`Wijziging niet opgeslagen: ${foutTekst(err)}`, 'error', 8000); return 'fout' }
+                }}
+                geschiedenis={renderCallHistory(true)}
+                aantalGesprekken={callHistory.length}
+                naamBeller={profile?.full_name}
+              />
+            ) : isMobile ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                 {/* Mobiel: grote belknop bovenaan - opent direct de telefoon-app.
                     v171: in v2 staat hij in de kop (BelHero), die blijft altijd in beeld. */}
@@ -2323,16 +2406,16 @@ export default function WorkInterface() {
                       />
                     </div>
 
+                    {/* v177: knop + uitleg blijven samen onderin staan, op een dichte ondergrond */}
+                    <div className="wi-afronden" style={{ position: 'sticky', bottom: 0, zIndex: 2, marginTop: '4px', paddingTop: '10px', background: 'var(--bg-card-solid, var(--bg-card))', boxShadow: '0 -10px 14px var(--bg-card)' }}>
+                    {afboekOntbreekt.length > 0 && (
+                      <div role="status" style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--warning, #F59E0B)', marginBottom: '8px', lineHeight: 1.35 }}>
+                        Nog invullen: {afboekOntbreekt.join(', ')}
+                      </div>
+                    )}
                     <button
-                      onClick={handleFinalDisposition}
-                      disabled={
-                        isSubmitting ||
-                        (selectedDisposition === 'wil_annuleren' && !dispositionNotes.trim()) ||
-                        (selectedDisposition === 'nieuw_kwartaal' && !gekozenKwartaal) ||
-                        (selectedDisposition === 'terugbelafspraak' && !(editableLead.contact_person || '').trim()) ||
-                        (selectedDisposition === 'afspraak_gemaakt' && appointmentSchedulingEnabled && (!!conflictWarning || checkingConflict || !nextContactDate || !afspraakDetailsCompleet)) ||
-                        (selectedDisposition === 'afspraak_gemaakt' && setterActief && (!nextContactDate || !selectedAmId || !setterAfspraakCompleet(setterKaart)))
-                      }
+                      onClick={klikAfronden}
+                      disabled={isSubmitting || (selectedDisposition === 'afspraak_gemaakt' && appointmentSchedulingEnabled && checkingConflict)}
                       style={{
                         background: dispositions.find(d => d.id === selectedDisposition)?.color,
                         color: 'var(--text-on-accent)',
@@ -2342,12 +2425,8 @@ export default function WorkInterface() {
                         fontWeight: 800,
                         fontSize: '1.1rem',
                         cursor: isSubmitting ? 'not-allowed' : 'pointer',
-                        marginTop: '4px',
-                        position: 'sticky',
-                        bottom: 0,
-                        zIndex: 2,
-                        boxShadow: '0 -10px 14px var(--bg-card)',
-                        opacity: isSubmitting ? 0.7 : 1,
+                        width: '100%',
+                        opacity: isSubmitting ? 0.7 : (afboekOntbreekt.length > 0 ? 0.5 : 1),
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -2363,6 +2442,7 @@ export default function WorkInterface() {
                         'AFRONDEN & VOLGENDE'
                       )}
                     </button>
+                    </div>
                     <div style={{ height: (selectedDisposition === 'afspraak_gemaakt' && appointmentSchedulingEnabled) ? '14px' : '24px', flexShrink: 0 }} />
                   </div>
                </motion.div>

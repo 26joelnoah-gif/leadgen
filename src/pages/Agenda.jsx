@@ -51,7 +51,7 @@ function formatDateNl(d) {
 // buiten, dan rekt het bereik mee. De hoogte per uur rekent zich uit naar de
 // ruimte op het scherm (minimaal MIN_UUR_PX, daarna scrollt de grid).
 const STD_START_UUR = 8
-const STD_EIND_UUR = 19 // exclusief - laatste getekende lijn
+const STD_EIND_UUR = 20 // v177: werktijd loopt tot 20:00 // exclusief - laatste getekende lijn
 const MIN_UUR_PX = 26
 const MAX_UUR_PX = 72
 const SNAP_MIN = 15

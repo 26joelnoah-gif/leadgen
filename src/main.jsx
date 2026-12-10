@@ -18,3 +18,10 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     </ErrorBoundary>
   </React.StrictMode>,
 )
+// v181: service worker (app op het beginscherm, snel opstarten). Alleen in de
+// live versie; in dev zou hij oude bestanden kunnen vasthouden.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => { /* geen SW = gewoon zonder */ })
+  })
+}

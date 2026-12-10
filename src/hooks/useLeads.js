@@ -25,7 +25,11 @@ async function isBordLijst(listId) {
   return bord
 }
 
-export function useLeads() {
+// v181: autoFetch=false = haal NIET alle leads op bij het laden. Het belscherm
+// en het Dashboard hebben de hele lijst niet nodig (belscherm werkt via
+// claim_next_lead, Dashboard via RPC dashboard_tellers). Dat scheelt bij elke
+// pagina 1-4 grote verzoeken, vooral merkbaar op de telefoon.
+export function useLeads({ autoFetch = true } = {}) {
   const { user, profile, isDemoMode } = useAuth()
   const [leads, setLeads] = useState([])
   const [loading, setLoading] = useState(true)
@@ -313,8 +317,9 @@ export function useLeads() {
   }
 
   useEffect(() => {
+    if (!autoFetch) { setLoading(false); return }
     fetchLeads()
-  }, [isDemoMode, profile?.role, user?.id])
+  }, [isDemoMode, profile?.role, user?.id, autoFetch])
 
   // Schrijft één rij per behandelde lead naar call_logs (basis voor telemetrie, targets en payouts)
   // v29: de gespreksnotitie gaat mee, zodat collega's de historie van een lead kunnen zien
@@ -524,10 +529,13 @@ export function useLeads() {
     } catch (err) {
       logAppError('afboeken.mailstop', err, { leadId, dispositionType })
     }
-    try {
-      await fetchLeads()
-    } catch (err) {
-      logAppError('afboeken.fetchLeads', err, { leadId })
+    // v181: alleen verversen als deze hook de lijst ook echt toont
+    if (autoFetch) {
+      try {
+        await fetchLeads()
+      } catch (err) {
+        logAppError('afboeken.fetchLeads', err, { leadId })
+      }
     }
 
     // v166: snelle afboekingen kunnen 3 minuten lang terug (RPC afboeking_terugdraaien).

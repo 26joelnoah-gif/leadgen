@@ -41,6 +41,7 @@ export function duurTekst(minutes) {
 // v146: werktijden waarin een beller (of aanbrenger) een afspraak mag inplannen
 // in de agenda van een accountmanager. Buiten deze tijden is de agendakeuze grijs.
 // dagen: 1 = maandag ... 5 = vrijdag (Date.getDay()), tijden in minuten na middernacht.
-export const WERKTIJDEN = { dagen: [1, 2, 3, 4, 5], startMin: 9 * 60, eindMin: 18 * 60 }
+// v177 (09-12-2026): tot 20:00 (was 18:00). Een afspraak moet voor 20:00 klaar zijn.
+export const WERKTIJDEN = { dagen: [1, 2, 3, 4, 5], startMin: 9 * 60, eindMin: 20 * 60 }
 // Zo ver vooruit moet een afspraak minimaal liggen (minuten)
 export const MIN_VOORUIT_MIN = 60
