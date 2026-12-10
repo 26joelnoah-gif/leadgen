@@ -238,7 +238,7 @@ export default function LeadBoard() {
       const alle = []
       for (let from = 0; from < 50000; from += PAGE) {
         const { data, error } = await supabase.from('leads')
-          .select('id, lead_list_id, name, phone, email, website, city, address, house_number, contact_person, lead_source, status, locked_by, locked_at, assigned_to, next_contact_date, contact_attempts, created_at, updated_at, lat, lng, rechtsvorm, rechtsvorm_bron, opt_in_at, opt_in_bewijs, afgemeld_at, afgemeld_bron, mail_pauze_tot, appointment_at, appointment_type, overgenomen_van, overgenomen_op, klant_id, voorrang_op' + (zonderReeks ? '' : ', geen_gehoor_reeks'))
+          .select('id, lead_list_id, name, phone, email, website, city, address, house_number, contact_person, lead_source, status, locked_by, locked_at, assigned_to, next_contact_date, contact_attempts, created_at, updated_at, lat, lng, rechtsvorm, rechtsvorm_bron, opt_in_at, opt_in_bewijs, afgemeld_at, afgemeld_bron, mail_pauze_tot, appointment_at, appointment_type, overgenomen_van, overgenomen_op, klant_id, voorrang_op, mail_opt_in_at, kopie_van' + (zonderReeks ? '' : ', geen_gehoor_reeks'))
           .in('lead_list_id', listIds)
           .is('deleted_at', null)
           .order('created_at', { ascending: true })
@@ -710,6 +710,11 @@ export default function LeadBoard() {
     if (lead.overgenomen_van) {
       out.push({ label: `Overgenomen van ${assignedNames[lead.overgenomen_van] || 'collega'}`, color: 'var(--info)', bg: 'var(--info-bg)' })
     }
+    // v179: klant zei dat mailen mag (v175). Blijft staan bij elke afboeking,
+    // ook bij geen interesse. Niet op de kopie in de maillijst zelf.
+    if (lead.mail_opt_in_at && !lead.kopie_van && bs !== 'afgemeld') {
+      out.push({ label: lead.status === 'geen_interesse' ? 'Geen interesse, wel mail opt-in' : 'Mail opt-in', color: 'var(--success)', bg: 'var(--success-bg)' })
+    }
     if (isMailPauze(lead)) {
       out.push({ label: `Later mailen (tot ${new Date(lead.mail_pauze_tot).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })})`, color: 'var(--info)', bg: 'var(--info-bg)' })
     }
@@ -826,6 +831,7 @@ export default function LeadBoard() {
         }
         if (filter === 'warm' && !isWarm(l)) return false
         if (filter === 'overgenomen' && !l.overgenomen_van) return false
+        if (filter === 'mail_optin' && !(l.mail_opt_in_at && !l.kopie_van)) return false
         if (filter === 'afgemeld' && belstatusVan(l) !== 'afgemeld') return false
         if (filter === 'later_mailen' && !isMailPauze(l)) return false
         if (filter === 'kvk' && belstatusVan(l) !== 'kvk_check') return false
@@ -872,6 +878,7 @@ export default function LeadBoard() {
   const afgemeldeLeads = useMemo(() => pool.filter(l => belstatusVan(l) === 'afgemeld'), [pool, belstatusVan])
   const laterMailenCount = useMemo(() => pool.filter(isMailPauze).length, [pool])
   const overgenomenCount = useMemo(() => pool.filter(l => !!l.overgenomen_van).length, [pool]) // v145
+  const mailOptinCount = useMemo(() => pool.filter(l => l.mail_opt_in_at && !l.kopie_van).length, [pool]) // v179
   const kvkCount = useMemo(() => pool.filter(l => !DONE_STATUSES.includes(l.status) && belstatusVan(l) === 'kvk_check').length, [pool, belstatusVan])
   const toestemmingCount = useMemo(() => pool.filter(l => !DONE_STATUSES.includes(l.status) && belstatusVan(l) === 'toestemming_nodig').length, [pool, belstatusVan])
 
@@ -1113,6 +1120,7 @@ export default function LeadBoard() {
                     ...(mailService ? [['warm', `Warm (${warmCount})`]] : []),
                     // v145: leads van gestopte collega's, er was al contact
                     ...(overgenomenCount > 0 || filter === 'overgenomen' ? [['overgenomen', `Overgenomen (${overgenomenCount})`]] : []),
+                    ...(mailOptinCount > 0 || filter === 'mail_optin' ? [['mail_optin', `Mail opt-in (${mailOptinCount})`]] : []),
                     // v87/v93: Open/Afgerond/Alles hebben op het bord geen effect
                     // (elke status staat daar al in zijn eigen kolom), maar blijven
                     // zichtbaar zodat het bord er hetzelfde uitziet als lijst/kaart.
