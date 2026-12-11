@@ -1923,7 +1923,7 @@ Twee-zijdig platform:
   Migratie: supabase/migrations/migration_v181_dashboard_tellers.sql.
 
 - **EIGEN AFBOEKREDENEN ZELF KOPPELEN AAN PROJECTEN + AFBOEKBALK VERSPRINGT NIET
-  (v182, 2026-12-11, migratie NOG NIET toegepast: wacht op akkoord Noah):**
+  (v182, 2026-12-11, migratie toegepast):**
   1. Was: een eigen reden gold in alle projecten (campaign_id leeg) of in 1
      project. Nu: `custom_dispositions.alle_projecten` (alleen admin mag hem
      aanzetten, trigger custom_dispositions_alle_guard) + koppeltabel

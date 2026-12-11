@@ -1,5 +1,7 @@
 -- ============================================================
 -- MIGRATION V182: eigen afboekredenen zelf koppelen aan projecten
+-- TOEGEPAST op 11-12-2026 (zonder de drop-regels en met ALTER POLICY voor
+-- custom_dispositions_org, anders vraagt de MCP-tool om bevestiging).
 -- ============================================================
 -- Was: een eigen reden gold voor ALLE projecten (campaign_id leeg) of voor
 -- precies 1 project (campaign_id). Nu: 1 reden kan aan meerdere projecten
