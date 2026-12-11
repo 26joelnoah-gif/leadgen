@@ -1921,3 +1921,41 @@ Twee-zijdig platform:
      telefoon op 1 regel (Sluiten = kruisje). CSS: blok v181 in design-v2.css
      (.wi-main-v2, .lp-*). De oude v1-weergave is ongewijzigd.
   Migratie: supabase/migrations/migration_v181_dashboard_tellers.sql.
+
+- **EIGEN AFBOEKREDENEN ZELF KOPPELEN AAN PROJECTEN + AFBOEKBALK VERSPRINGT NIET
+  (v182, 2026-12-11, migratie NOG NIET toegepast: wacht op akkoord Noah):**
+  1. Was: een eigen reden gold in alle projecten (campaign_id leeg) of in 1
+     project. Nu: `custom_dispositions.alle_projecten` (alleen admin mag hem
+     aanzetten, trigger custom_dispositions_alle_guard) + koppeltabel
+     `public.custom_disposition_campaigns` (disposition_id, campaign_id). RLS
+     koppeltabel: lezen via de RLS van campaigns, schrijven admin of manager met
+     can_edit_flows van dat project. De oude kolom campaign_id telt nog mee als
+     koppeling, maar wordt niet meer gevuld.
+  2. De regel staat op 1 plek: src/lib/afboekredenen.js (laadAfboekredenen,
+     redenGeldtIn, koppelReden, REDEN_BASIS). laadAfboekredenen valt terug op de
+     oude query als de migratie er nog niet is (`oud: true`).
+     REGEL: lees custom_dispositions altijd via dit bestand. Blacklist is geen
+     basis meer voor een nieuwe eigen reden (1 klik is daar te gevaarlijk).
+  3. Beheer: src/components/AfboekredenenBeheer.jsx. Zonder campaignId (Projecten
+     > Flows): alle redenen, knop "Projecten" per reden. Met campaignId
+     (ProjectSettingsModal, blok "Eigen afboekredenen in dit project"): vinkje per
+     reden + nieuwe reden maken. Alles slaat direct op.
+  4. Belscherm: de afboekknoppen verschijnen pas als project, flows en redenen
+     geladen zijn (`knoppenKlaar`); tot dan "Knoppen laden..." en geen
+     sneltoetsen. Voorheen stond Deal 1 seconde op toets 4 en daarna Geen
+     interesse. Extra acties (Gesprek inplannen, Opt-in mail, Mailingservice)
+     staan rechts in `.wi-extra`, de afboekknoppen links; laat laden verschuift
+     niets meer. Chip "Direct" weg, Geen gehoor en Niet meer bellen beter
+     leesbaar, extra veld met een e-mailadres heet "E-mail".
+  5. FIX: tabblad Personeel (Admin en /manager) crashte sinds v167 met
+     "canDeactivate is not defined": WieWerktWaar gebruikte de prop en de
+     knop-handlers zonder ze te krijgen. Ze gaan nu mee als props; de admin heeft
+     de knop "Op non-actief" nu ook. REGEL: een build vangt een ontbrekende
+     variabele NIET. Check met eslint no-undef (config in /tmp, zie v182-sessie)
+     of open het scherm na een wijziging.
+  6. src/components/InrichtingCheck.jsx bovenaan Personeel (alleen admin): project
+     zonder bellers / zonder manager / 30 dagen niet gebeld, account actief maar
+     30 dagen niets gedaan, beller zonder project, team zonder mensen. Leest
+     alleen (1 count op call_logs per project). Open/dicht in localStorage
+     'reachconnect-inrichting-open'. Admin > Team toont "Laden..." tijdens laden.
+  Migratie: supabase/migrations/migration_v182_afboekredenen_per_project.sql.

@@ -57,6 +57,7 @@ import { APPOINTMENT_TYPES, DEFAULT_APPOINTMENT_TYPE, appointmentMinutes, appoin
 import PersonSelect from './PersonSelect' // v102
 import VrijeMomenten from './agenda/VrijeMomenten' // v171
 import { dispositionKey } from '../lib/dispositions' // v104
+import { laadAfboekredenen, redenGeldtIn } from '../lib/afboekredenen' // v182
 import { useSetterTool, legeKaart } from '../hooks/useSetterTool' // v159
 import SetterScript from './settertool/SetterScript' // v159
 import SetterAfspraakVelden, { setterAfspraakCompleet } from './settertool/SetterAfspraakVelden' // v159
@@ -215,13 +216,16 @@ export default function WorkInterface() {
   const [optInGedaan, setOptInGedaan] = useState(() => new Set())
   // v104: per project uitgezette afboekknoppen (campaigns.hidden_dispositions)
   const [hiddenDispositions, setHiddenDispositions] = useState([])
+  const [projectGeladen, setProjectGeladen] = useState(false) // v182
   useEffect(() => {
     const listId = workingListId || workingLead?.lead_list_id
+    setProjectGeladen(!isWorking || !listId)
     if (!isWorking || !listId) { setBriefing(null); setBriefingCampaignId(null); setIsRecruitmentCampaign(false); setIsBackofficeCampaign(false); setAppointmentSchedulingEnabled(false); setKwartaalBellenEnabled(false); setMailOptinEnabled(false); setHiddenDispositions([]); return }
     let cancelled = false
     supabase.from('lead_lists').select('campaign_id, campaigns(type, appointment_scheduling_enabled, kwartaal_bellen_enabled, mail_optin_enabled, hidden_dispositions)').eq('id', listId).maybeSingle()
       .then(({ data }) => {
         if (cancelled) return
+        setProjectGeladen(true)
         setIsRecruitmentCampaign(data?.campaigns?.type === 'recruitment')
         setIsBackofficeCampaign(data?.campaigns?.type === 'backoffice')
         setAppointmentSchedulingEnabled(data?.campaigns?.appointment_scheduling_enabled === true)
@@ -651,12 +655,16 @@ export default function WorkInterface() {
   // een wisselend aantal hooks tussen renders.)
   const [disabledDispositions, setDisabledDispositions] = useState([])
   const [customReasons, setCustomReasons] = useState([]) // v41: eigen afboekredenen
+  // v182: de afboekknoppen pas tonen als alles geladen is. Anders verspringen
+  // de knoppen en de sneltoetsen in de eerste seconde (verkeerde klik).
+  const [flowsGeladen, setFlowsGeladen] = useState(false)
+  const [redenenGeladen, setRedenenGeladen] = useState(false)
   useEffect(() => {
     if (!isWorking) return
     supabase.from('flow_settings').select('disposition_type, is_active')
-      .then(({ data }) => setDisabledDispositions((data || []).filter(f => f.is_active === false).map(f => f.disposition_type)))
-    supabase.from('custom_dispositions').select('*').eq('is_active', true).order('sort_order').order('created_at')
-      .then(({ data }) => setCustomReasons(data || []))
+      .then(({ data }) => { setDisabledDispositions((data || []).filter(f => f.is_active === false).map(f => f.disposition_type)); setFlowsGeladen(true) })
+    // v182: eigen redenen met hun projecten (lib/afboekredenen.js)
+    laadAfboekredenen({ alleenActief: true }).then(({ redenen }) => { setCustomReasons(redenen); setRedenenGeladen(true) })
   }, [isWorking])
 
   // Don't render if not working
@@ -798,9 +806,9 @@ export default function WorkInterface() {
   // v41: eigen afboekredenen worden extra quick-knoppen naast de vaste set -
   // alleen in de sales/recruitment-knoppenset (niet backoffice), en verborgen
   // zodra de onderliggende basisreden zelf is uitgezet.
-  // v140: een reden met campaign_id geldt alleen in dat project.
+  // v182: een reden geldt in alle projecten of alleen in de gekoppelde projecten.
   const customButtons = isBackofficeMode ? [] : customReasons
-    .filter(c => !c.campaign_id || c.campaign_id === briefingCampaignId)
+    .filter(c => redenGeldtIn(c, briefingCampaignId))
     .filter(c => !disabledDispositions.includes(c.base_status))
     .map(c => ({
       id: `custom:${c.id}`,
@@ -814,6 +822,7 @@ export default function WorkInterface() {
       customId: c.id
     }))
   const allButtons = [...dispositions, ...customButtons]
+  const knoppenKlaar = projectGeladen && flowsGeladen && redenenGeladen
 
   // Veiligheidsklep: als alles uitgezet zou zijn, toon dan toch alle knoppen
   // v104: plus de knoppen die in DIT project uit staan (projectinstellingen).
@@ -895,7 +904,7 @@ export default function WorkInterface() {
 
   // v166: sneltoetsen 1-9 (alleen computer, niet tijdens typen of in een popup)
   sneltoetsRef.current = (e) => {
-    if (!isV2 || isMobile) return
+    if (!isV2 || isMobile || !knoppenKlaar) return
     if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
     const t = e.target
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return
@@ -1358,9 +1367,9 @@ export default function WorkInterface() {
                   <FileWarning size={14} /> Compliance-melding
                 </button>
               )}
-              <div title="Lijst" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border)', padding: '4px 10px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', whiteSpace: 'nowrap', maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {listName !== 'Direct' && <div title="Lijst" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border)', padding: '4px 10px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', whiteSpace: 'nowrap', maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis' }}>
                  {listName}
-              </div>
+              </div>}
               {meldingOpen && (
                 <ComplianceMeldingModal lead={currentLead} onClose={() => setMeldingOpen(false)}
                   onSaved={(nieuw) => { setMeldingOpen(false); if (nieuw) setLiveLead(nieuw) }} />
@@ -1861,6 +1870,9 @@ export default function WorkInterface() {
             maxHeight: isMobile ? (isV2 ? '48vh' : '30vh') : 'auto', // v166: v2 heeft een vaste, korte indeling
             overflowY: isMobile ? 'auto' : 'visible'
           }}>
+            {!knoppenKlaar ? (
+              <span className="wi-knoppen-laden" role="status">Knoppen laden...</span>
+            ) : (<>
             {(() => {
               const knop = d => (
                 <button
@@ -1984,6 +1996,9 @@ export default function WorkInterface() {
                 )}
               </div>
             )}
+            {/* v182: extra acties staan rechts in een eigen groep. Komen ze later
+                binnen (mailservice laadt apart), dan verspringen de afboekknoppen niet. */}
+            <div className="wi-extra">
             {bronAfspraken && !isBackofficeMode && !isRecruitmentCampaign && (
               <button
                 disabled={isSubmitting}
@@ -1998,7 +2013,7 @@ export default function WorkInterface() {
                   justifyContent: 'center', transition: 'all 0.2s'
                 }}
               >
-                <CalendarCheckIcon size={18} /> GESPREK INPLANNEN
+                <CalendarCheckIcon size={18} /> {isV2 ? 'Gesprek inplannen' : 'GESPREK INPLANNEN'}
               </button>
             )}
             {mailOptinEnabled && !isBackofficeMode && !isRecruitmentCampaign && (() => {
@@ -2017,7 +2032,7 @@ export default function WorkInterface() {
                     justifyContent: 'center', transition: 'all 0.2s'
                   }}
                 >
-                  <MailCheck size={18} /> {gedaan ? 'OPT-IN STAAT VAST' : 'OPT-IN MAIL'}
+                  <MailCheck size={18} /> {isV2 ? (gedaan ? 'Opt-in staat vast' : 'Opt-in mail') : (gedaan ? 'OPT-IN STAAT VAST' : 'OPT-IN MAIL')}
                 </button>
               )
             })()}
@@ -2037,9 +2052,11 @@ export default function WorkInterface() {
                 onMouseEnter={e => { e.currentTarget.style.background = '#0EA5E9'; e.currentTarget.style.color = 'white' }}
                 onMouseLeave={e => { e.currentTarget.style.background = 'var(--bg-elevated)'; e.currentTarget.style.color = '#0EA5E9' }}
               >
-                <Mail size={18} /> MAILINGSERVICE
+                <Mail size={18} /> {isV2 ? 'Mailingservice' : 'MAILINGSERVICE'}
               </button>
             )}
+            </div>
+            </>)}
           </footer>
 
           {showMailModal && mailService && (

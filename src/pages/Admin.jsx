@@ -1250,7 +1250,7 @@ export default function Admin() {
                        </div>
                     </div>
                     {filtered.length === 0 && (
-                      <div className="glass-panel p-8 text-center text-muted border border-border">Niemand gevonden met deze filters.</div>
+                      <div className="glass-panel p-8 text-center text-muted border border-border">{loading ? 'Laden...' : 'Niemand gevonden met deze filters.'}</div>
                     )}
                     {groups.map(group => (
                   <div key={group.key} className="mb-10">
@@ -1356,7 +1356,7 @@ export default function Admin() {
         {/* v155: wie werkt waar + recruiter-verdiensten per geplaatste persoon */}
         {activeTab === 'personeel' && (
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-            <PersoneelOverzicht canEarnings />
+            <PersoneelOverzicht canEarnings canDeactivate />
           </motion.div>
         )}
 

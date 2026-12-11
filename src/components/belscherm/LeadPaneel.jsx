@@ -106,7 +106,8 @@ export default function LeadPaneel({
     ['E-mail', lead?.email],
     ['Website', website ? <a href={website} target="_blank" rel="nofollow noopener noreferrer" referrerPolicy="no-referrer">{displayWebsite(lead.website)} <ExternalLink size={12} /></a> : null],
     ['Adres', adres],
-    ...extra.map((e, i) => [`Extra ${i + 1}`, e]),
+    // v182: staat er een e-mailadres of website in een extra veld (komt zo uit een import), noem het dan zo
+    ...extra.map((e, i) => [/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? 'E-mail' : /^(https?:\/\/|www\.)\S+$/i.test(e) ? 'Website' : `Extra ${i + 1}`, e]),
   ].filter(([, v]) => v)
 
   return (

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import InrichtingCheck from './InrichtingCheck' // v182
 import { Search, Download, Users, Wallet, MapPin, CheckCircle, LayoutGrid, List } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useToast } from './Toast'
@@ -102,7 +103,7 @@ export default function PersoneelOverzicht({ canEarnings = false, isManager = fa
   async function laad() {
     try {
       const [u, c, t, ct, cm] = await Promise.all([
-        supabase.from('profiles').select('id, full_name, email, role, is_active, deleted_at').is('deleted_at', null).order('full_name'),
+        supabase.from('profiles').select('id, full_name, email, role, is_active, deleted_at, last_seen_at').is('deleted_at', null).order('full_name'),
         supabase.from('campaigns').select('id, name, type, is_active').is('deleted_at', null).order('name'),
         supabase.from('teams').select('id, name, team_members(profile_id)'),
         supabase.from('campaign_teams').select('campaign_id, team_id'),
@@ -180,8 +181,14 @@ export default function PersoneelOverzicht({ canEarnings = false, isManager = fa
         )}
       </div>
 
+      {/* v182: alleen de admin ziet de controle (hij ziet alle projecten en accounts) */}
+      {canEarnings && !toonVerdiensten && (
+        <InrichtingCheck users={users} projects={projects} teams={teams} campaignTeams={campaignTeams} managerLinks={managerLinks} projectenVan={projectenVan} />
+      )}
+
       {!toonVerdiensten ? (
-        <WieWerktWaar users={users} projects={projects} projectenVan={projectenVan} plaatsingen={plaatsingen} locById={locById} userById={userById} locaties={locaties} isManager={isManager} />
+        <WieWerktWaar users={users} projects={projects} projectenVan={projectenVan} plaatsingen={plaatsingen} locById={locById} userById={userById} locaties={locaties} isManager={isManager}
+          canDeactivate={canDeactivate} magUitzetten={magUitzetten} zetActief={zetActief} actiefKlik={actiefKlik} actiefBezig={actiefBezig} />
       ) : (
         <RecruiterVerdiensten plaatsingen={plaatsingen} locById={locById} userById={userById} recruiters={recruiters} onChanged={laadPlaatsingen} toast={toast} />
       )}
@@ -189,7 +196,8 @@ export default function PersoneelOverzicht({ canEarnings = false, isManager = fa
   )
 }
 
-function WieWerktWaar({ users, projects, projectenVan, plaatsingen, locById, userById, locaties, isManager }) {
+// v182: canDeactivate en de knop-handlers kwamen niet mee als prop; daardoor crashte dit tabblad (ReferenceError) sinds v167.
+function WieWerktWaar({ users, projects, projectenVan, plaatsingen, locById, userById, locaties, isManager, canDeactivate = false, magUitzetten = () => false, zetActief = () => {}, actiefKlik = null, actiefBezig = null }) {
   const [zoek, setZoek] = useState('')
   // Manager: standaard alleen de mensen in zijn eigen projecten
   const [project, setProject] = useState(isManager ? 'mine' : 'all')
