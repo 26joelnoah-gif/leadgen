@@ -140,8 +140,11 @@ export function BelvloerInhoud({ bv, aanwezigStand = 'online', onSluit, toonLosV
       </button>
       {namenOpen && (
         <div className="bv-naamlijst">
-          {mensen.map(m => (
-            <div key={m.id} className="bv-naam" style={{ opacity: m.stand === 'weg' ? 0.55 : 1 }}>
+          {/* Alleen wie er nu is. Wie weg is tellen we, zonder namen: een lange
+              rij afwezigen staat raar en zegt niets over het team van vandaag. */}
+          {erZijn.length === 0 && <div className="bv-naam bv-zacht">Nog niemand online</div>}
+          {erZijn.map(m => (
+            <div key={m.id} className="bv-naam">
               <span className="bv-stip" style={{ background: STAND_INFO[m.stand].kleur }} />
               <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.naam}{m.id === user?.id ? ' (jij)' : ''}</span>
               <span className="bv-zacht" style={{ marginLeft: 'auto', whiteSpace: 'nowrap' }}>
@@ -149,6 +152,7 @@ export function BelvloerInhoud({ bv, aanwezigStand = 'online', onSluit, toonLosV
               </span>
             </div>
           ))}
+          {aantal.weg > 0 && erZijn.length > 0 && <div className="bv-naam bv-zacht">{aantal.weg} niet online</div>}
         </div>
       )}
     </div>
