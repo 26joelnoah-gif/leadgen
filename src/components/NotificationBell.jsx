@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { Bell } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { useNotifications } from '../hooks/useNotifications'
 import { useToast } from './Toast'
 
@@ -16,13 +17,26 @@ const tijd = (iso) => {
   return d.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })
 }
 
+// v189: waar een melding naartoe gaat als je erop klikt. Een soort die hier
+// niet staat is gewoon een regel tekst. Nieuwe soort melding = hier een regel.
+const DOEL = {
+  nieuws: '/',
+  terugbel_herinnering: '/tba',
+  terugbel_voor_jou: '/tba',
+  terugbel_terug_in_lijst: '/tba',
+  belvloer_hulp: '/belvloer',
+}
+// Deze wil je niet missen: de pop-up blijft langer staan.
+const LANG = { terugbel_herinnering: 20000, belvloer_hulp: 15000 }
+
 export default function NotificationBell() {
+  const navigate = useNavigate()
   const { items, unread, markAllRead, onNieuw } = useNotifications()
   const toast = useToast()
   const [open, setOpen] = useState(false)
   const wrapRef = useRef(null)
 
-  useEffect(() => { onNieuw((n) => toast(n.title, 'info', 8000)) }, [onNieuw]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { onNieuw((n) => toast(n.title, 'info', LANG[n.type] || 8000)) }, [onNieuw]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!open) return
@@ -66,13 +80,23 @@ export default function NotificationBell() {
           </div>
           {items.length === 0 ? (
             <p className="text-muted" style={{ padding: '16px 14px', margin: 0, fontSize: '0.85rem' }}>Nog geen meldingen.</p>
-          ) : items.map(n => (
-            <div key={n.id} style={{ padding: '10px 14px', borderBottom: '1px solid var(--border)' }}>
-              <p style={{ margin: 0, fontSize: '0.83rem', color: 'var(--text-primary)', fontWeight: 600 }}>{n.title}</p>
-              {n.body && <p className="text-muted" style={{ margin: '2px 0 0', fontSize: '0.78rem' }}>{n.body}</p>}
-              <p className="text-muted" style={{ margin: '2px 0 0', fontSize: '0.7rem' }}>{tijd(n.created_at)}</p>
-            </div>
-          ))}
+          ) : items.map(n => {
+            const inhoud = (
+              <>
+                <p style={{ margin: 0, fontSize: '0.83rem', color: 'var(--text-primary)', fontWeight: 600 }}>{n.title}</p>
+                {n.body && <p className="text-muted" style={{ margin: '2px 0 0', fontSize: '0.78rem' }}>{n.body}</p>}
+                <p className="text-muted" style={{ margin: '2px 0 0', fontSize: '0.7rem' }}>{tijd(n.created_at)}</p>
+              </>
+            )
+            const rij = { padding: '10px 14px', borderBottom: '1px solid var(--border)' }
+            const doel = DOEL[n.type]
+            return doel ? (
+              <button key={n.id} type="button" onClick={() => { setOpen(false); navigate(doel) }}
+                style={{ ...rij, display: 'block', width: '100%', textAlign: 'left', background: 'none', border: 'none', borderBottom: rij.borderBottom, cursor: 'pointer', font: 'inherit' }}>
+                {inhoud}
+              </button>
+            ) : <div key={n.id} style={rij}>{inhoud}</div>
+          })}
         </div>
       )}
     </div>

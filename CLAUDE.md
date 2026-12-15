@@ -2128,3 +2128,28 @@ Twee-zijdig platform:
      'reachconnect-belvloer-pauze' bewaart de START, max 3 uur (PAUZE_MAX_MS).
   7. Wie niet online is tonen we niet, ook niet als aantal (besluit Noah).
   Migratie: supabase/migrations/migration_v188_belvloer_hulpvragen.sql.
+
+- **MELDINGEN BIJ NIEUWS EN 5 MIN VOOR EEN TERUGBELAFSPRAAK (v189, 2026-12-16,
+  migratie toegepast):** het belletje (NotificationBell + useNotifications)
+  toont elke rij uit public.notifications en geeft live een pop-up. Een nieuwe
+  soort melding = alleen een rij schrijven vanuit de database.
+  1. Nieuws: trigger tr_news_items_melden (BEFORE insert / update van
+     is_published, functie nieuws_melden) stuurt bij het publiceren 1 keer een
+     melding (type nieuws) aan iedereen die actief is in de organisatie van de
+     schrijver, behalve planning/extern/aanbrenger en de schrijver zelf.
+     news_items.gemeld_at bewaakt "1 keer"; uit en weer aan zetten meldt niet
+     opnieuw. Een externe organisatie (NL Motion) ziet het nieuwsblok nog wel,
+     maar krijgt geen melding.
+  2. Terugbellen: pg_cron reachconnect-terugbel-herinneren draait elke minuut
+     terugbel_herinneren(): status terugbelafspraak met eigenaar (assigned_to,
+     actief), geen klant, moment binnen 5,5 minuut -> melding type
+     terugbel_herinnering ("Terugbellen om 14:30: <naam>"). 1 keer per lead +
+     moment via public.terugbel_herinneringen (geen policies, alleen de functie;
+     7 dagen bewaard). Verzetten = nieuwe melding. Een vrije terugbelafspraak
+     (van niemand) geeft geen melding. Er wordt NIET in leads geschreven.
+  3. NotificationBell: DOEL (type -> pagina) maakt een melding aanklikbaar
+     (nieuws -> Vandaag, terugbel_* -> /tba, belvloer_hulp -> /belvloer); LANG
+     laat de pop-up langer staan (terugbellen 20 s).
+     REGEL: nieuwe soort melding = rij in notifications + zo nodig een regel in
+     DOEL. Het is GEEN pushmelding: iemand ziet hem alleen met de app open.
+  Migratie: supabase/migrations/migration_v189_meldingen_nieuws_terugbellen.sql.
