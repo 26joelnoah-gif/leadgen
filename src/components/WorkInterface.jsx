@@ -49,8 +49,9 @@ import { MailCheck } from 'lucide-react' // v175
 import AgendaPickerModal from './AgendaPickerModal'
 import { ComplianceLeadBlok, ComplianceMeldingModal } from './Compliance'
 import { leadBelstatus, useProjectCompliance } from '../lib/compliance'
-import { SENTIMENTS } from '../lib/appointments'
+import { SENTIMENTS, bezetteAccountmanagers } from '../lib/appointments'
 import { useToast } from './Toast'
+import BelvloerStrook from './belvloer/BelvloerStrook' // v186
 import { foutTekst } from '../lib/retry'
 import { logAppError } from '../lib/errorLog'
 import { APPOINTMENT_TYPES, DEFAULT_APPOINTMENT_TYPE, appointmentMinutes, appointmentLabel, duurTekst } from '../lib/appointmentConfig'
@@ -370,6 +371,8 @@ export default function WorkInterface() {
   // v94: Accountmanager selectie & conflictpreventie bij afspraak inplannen
   const [accountmanagers, setAccountmanagers] = useState([])
   const [selectedAmId, setSelectedAmId] = useState(null)
+  // Wie is op het gekozen moment bezet? null = geen moment gekozen of nog niet bekend (dan staat iedereen in de lijst)
+  const [amBezet, setAmBezet] = useState(null)
   const [conflictWarning, setConflictWarning] = useState(null)
   const [checkingConflict, setCheckingConflict] = useState(false)
   // v96: "Zet in agenda" - i.p.v. blind een datum/tijd typen, kiest de
@@ -474,6 +477,28 @@ export default function WorkInterface() {
     return () => { alive = false }
   }, [selectedDisposition, currentLead?.id])
 
+  // Is er al een moment gekozen, dan staan alleen de accountmanagers in de
+  // lijst die dan vrij zijn (blokkades + andere afspraken, duur van de gekozen
+  // soort). Lukt ophalen niet, dan staat iedereen erin: de conflictcheck
+  // hieronder en bij het afronden blijft de bewaking.
+  const amIdsKey = accountmanagers.map(a => a.id).join(',')
+  useEffect(() => {
+    setAmBezet(null)
+    if (selectedDisposition !== 'afspraak_gemaakt' || !appointmentSchedulingEnabled || !nextContactDate || !amIdsKey) return
+    const start = new Date(nextContactDate)
+    if (isNaN(start.getTime())) return
+    let weg = false
+    const t = setTimeout(async () => {
+      try {
+        const set = await bezetteAccountmanagers({ amIds: amIdsKey.split(','), start, type: appointmentType, excludeLeadId: currentLead?.id })
+        if (!weg) setAmBezet(set)
+      } catch {
+        if (!weg) setAmBezet(null)
+      }
+    }, 200)
+    return () => { weg = true; clearTimeout(t) }
+  }, [selectedDisposition, appointmentSchedulingEnabled, nextContactDate, appointmentType, currentLead?.id, amIdsKey])
+
   // v94: Realtime conflict-check voor gekozen tijdstip tegen agenda_blocks en bestaande afspraken
   useEffect(() => {
     if (selectedDisposition !== 'afspraak_gemaakt' || !appointmentSchedulingEnabled || !nextContactDate || !selectedAmId) {
@@ -555,6 +580,11 @@ export default function WorkInterface() {
   // en (b) verse data alleen te mergen in velden die de beller nog niet
   // zelf heeft aangepast.
   const baselineRef = useRef(null)
+  // Velden die de afboek-popup zelf al heeft opgeslagen (soort afspraak,
+  // sentiment, accountmanager). saveLeadEdits draait daarna nog met de oude
+  // editableLead en zette ze anders terug naar de oude (lege) waarde:
+  // een Bezoek werd zo weer een Shoot en het sentiment ging verloren.
+  const popupOpgeslagenRef = useRef({ id: null, velden: null })
   const applyFreshLead = (fresh) => {
     if (!fresh) return
     const prevBase = baselineRef.current || {}
@@ -721,7 +751,8 @@ export default function WorkInterface() {
   // v181: overrides = waarden die nog niet in de state staan (bv. een nieuwe
   // notitie uit het notitievenster, net gezet met setEditableLead)
   const saveLeadEdits = async (overrides = null) => {
-    const bron = overrides ? { ...editableLead, ...overrides } : editableLead
+    const vast = popupOpgeslagenRef.current.id === currentLead?.id ? popupOpgeslagenRef.current.velden : null
+    const bron = (overrides || vast) ? { ...editableLead, ...(vast || {}), ...(overrides || {}) } : editableLead
     // Website altijd opgeschoond opslaan (kort en klikbaar)
     const cleaned = bron.website
       ? { ...bron, website: normalizeWebsite(bron.website) }
@@ -1318,6 +1349,7 @@ export default function WorkInterface() {
         return
       }
       baselineRef.current = { ...(baselineRef.current || {}), ...changes }
+      popupOpgeslagenRef.current = { id: currentLead.id, velden: changes }
       setLiveLead(prev => (prev && prev.id === currentLead.id) ? { ...prev, ...changes } : prev)
     }
     // v170: terugbelafspraak voor een collega - naam in de notitie; na het
@@ -1513,6 +1545,9 @@ export default function WorkInterface() {
               waardoor de contactkaart en notities op een laag scherm of telefoon
               geen ruimte meer hadden. */}
           <div className="wi-midden" style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
+          {/* v186: strook van de belvloer (blijft bovenaan plakken) + popup. Toont
+              niets als dit project geen belvloer heeft. */}
+          <BelvloerStrook campaignId={briefingCampaignId} leadId={currentLead?.id} />
           {/* v65: open of getekende offerte van deze lead, live uit public.offertes
               v70: en hoe ver de bron komt met een verstuurde mail (lead_mail_status) */}
           {!isRecruitmentCampaign && (
@@ -2140,7 +2175,7 @@ export default function WorkInterface() {
                               {setterActief ? `Met welke ${setterToolDef.rolCloser}? (verplicht)` : 'Met welke accountmanager is de afspraak?'}
                             </label>
                             <PersonSelect
-                              people={accountmanagers}
+                              people={amBezet ? accountmanagers.filter(a => !amBezet.has(a.id) || a.id === selectedAmId) : accountmanagers}
                               value={selectedAmId || ''}
                               onChange={id => setSelectedAmId(id)}
                               placeholder="Kies een accountmanager"
@@ -2148,6 +2183,19 @@ export default function WorkInterface() {
                               className=""
                               style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-dark)', color: 'var(--text-primary)', fontSize: '0.9rem' }}
                             />
+                            {amBezet && amBezet.size > 0 && (() => {
+                              const vrij = accountmanagers.filter(a => !amBezet.has(a.id)).length
+                              return (
+                                <div style={{ marginTop: '6px', fontSize: '0.78rem', color: vrij === 0 ? 'var(--error, #EF4444)' : 'var(--text-muted)', fontWeight: vrij === 0 ? 700 : 400 }}>
+                                  {vrij === 0
+                                    ? 'Niemand is vrij op het gekozen moment. '
+                                    : `${vrij} van ${accountmanagers.length} vrij op het gekozen moment. Wie bezet is staat er niet bij. `}
+                                  <button type="button" onClick={() => setNextContactDate('')} style={{ background: 'none', border: 'none', padding: 0, color: 'var(--primary)', fontWeight: 700, cursor: 'pointer', fontSize: 'inherit', textDecoration: 'underline' }}>
+                                    Ander moment kiezen
+                                  </button>
+                                </div>
+                              )
+                            })()}
                           </div>
                         )}
 

@@ -1959,3 +1959,141 @@ Twee-zijdig platform:
      alleen (1 count op call_logs per project). Open/dicht in localStorage
      'reachconnect-inrichting-open'. Admin > Team toont "Laden..." tijdens laden.
   Migratie: supabase/migrations/migration_v182_afboekredenen_per_project.sql.
+
+- **ROL-SWITCHER WEG (v183, 2026-12-15, geen migratie):** de pill Admin / Beller /
+  AM in de kopbalk (v94) en het blok "Rol per project" in Admin zijn verwijderd
+  (besluit Noah: hij liet alleen de indeling zien, niet de echte rechten).
+  AuthContext: `effectiveRole` is nu altijd `profile.role`; de naam bestaat nog
+  omdat Header, App (HomeRoute), Agenda en LeadBoard hem lezen. setEffectiveRole,
+  setProjectRole en getProjectRole zijn lege hulpjes. De localStorage-keys
+  `reachconnect-effective-role` en `reachconnect-project-roles` worden bij het
+  laden gewist. Een admin ziet dus altijd het admin-menu (adminModusGroepen).
+  Ook 15-12: bij Omar staat can_manage_klanten uit (hij zag alle klanten + mrr);
+  can_view_payouts blijft aan.
+  REGEL: geen nieuwe "werkmodus"; wat iemand ziet regel je met rechten per
+  medewerker.
+
+- **AFSPRAAK VERWIJDEREN VRAAGT WAT ER MET DE LEAD GEBEURT (v184, 2026-12-15,
+  migratie toegepast):** aanleiding: Noah verwijderde een afspraak van Omar (AA
+  Elektroservice, PROSELL); de lead ging naar later_bellen van niemand (v97) en
+  Lyos kreeg hem als eerste uit de wachtrij. AppointmentModal toont nu na
+  "Afspraak verwijderen" de vraag "Wat doen we met de lead?": terug naar de
+  beller die de afspraak maakte (appointment_by, standaard), naar een collega
+  (lijst uit terugbel_collegas) of terug in de lijst voor iedereen (het oude
+  gedrag). Loopt via RPC `afspraak_verwijderen(p_lead, p_naar, p_persoon)`
+  (security definer, admin of manager, systeemvlag rond de update). Bij beller of
+  collega wordt de lead een TERUGBELAFSPRAAK op naam met moment = nu, want
+  claim_next_lead kijkt in een project zonder bord alleen bij die status naar
+  de eigenaar (later_bellen op naam krijgt daar gewoon iedereen). Regel in de
+  notitie + melding (type afspraak_verwijderd) aan wie hem krijgt. Let op: na 24
+  uur te laat is zo'n terugbelafspraak openbaar (v172), in bordprojecten na 2
+  werkdagen vrij (v144). De popup vervangt het "klik nogmaals"-patroon.
+  v184b (zelfde dag): knoppen "Afgezegd" en "No-show" onder de afboekknoppen in
+  AppointmentModal, ook voor de accountmanager van de afspraak. Zelfde vraag en
+  zelfde RPC met p_reden 'afgezegd' | 'no_show' ('verwijderd' blijft alleen
+  admin/manager). De afspraak gaat uit de agenda; de lead komt standaard bovenaan
+  bij de beller om opnieuw in te plannen (melding type afspraak_afgezegd /
+  afspraak_no_show, regel in de notitie, activity afspraak_<reden>). GEEN nieuwe
+  lead-status en appointment_outcome blijft leeg: tellen van no-shows gaat via
+  activities.action. Teksten per reden: REDEN_TEKST bovenin AppointmentModal.
+  Migratie: supabase/migrations/migration_v184_afspraak_verwijderen.sql.
+
+- **MIJN CIJFERS VOOR BELLERS (v185, 2026-12-15, migratie toegepast):** pagina
+  /mijn-cijfers (src/pages/MijnCijfers.jsx, menu Overzicht > "Mijn cijfers" voor
+  beller en manager). Eigen cijfers naast het gemiddelde: belletjes per afspraak,
+  bereik, afspraak per gesprek, belletjes per dag, totalen en een balk per week
+  (8 weken). Periode 7 / 30 / 90 dagen. Alles uit RPC `mijn_cijfers(p_dagen)`
+  (security definer): geeft ALLEEN de eigen rij en een opgeteld gemiddelde van
+  de bellers in dezelfde projecten (minstens 30 belletjes, pas vanaf 3 bellers).
+  Een beller ziet dus nooit de cijfers van een collega. Onder 30 eigen belletjes
+  toont de pagina geen oordeel (beter / rond / onder gemiddeld).
+  REGEL: een gemiddelde voor bellers komt altijd opgeteld uit een RPC, nooit door
+  call_logs van collega's naar de browser te sturen.
+  Migratie: supabase/migrations/migration_v185_mijn_cijfers.sql (beschrijving;
+  de functie zelf staat in de database).
+
+- **DIGITALE BELVLOER PER PROJECT (v186, 2026-12-15, migratie toegepast):** plan
+  van Noah: zolang er geen VoIP is toch een belvloer. Per project aan te zetten
+  (campaigns.belvloer_enabled, standaard uit) in ProjectSettingsModal, met
+  belkamer_url (Meet/Discord, alleen https) en belvloer_dagdoel (teamdoel
+  afspraken per dag). belvloer_focus = vastgezette regel van de manager.
+  1. Toegang staat op 1 plek in de database: `mijn_belvloer_ids()` (admin eigen
+     org of eigenaar, manager van het project, lid van een team van het project;
+     nooit planning/extern/aanbrenger) en `mijn_belvloer_beheer_ids()` (admin of
+     manager van dat project). Alle policies en RPC's gebruiken die twee.
+     Getest als Noah (admin), Omar (manager), Lyos (beller) en Nathan (andere
+     organisatie: ziet niets).
+  2. Tabellen: belvloer_aanwezig (1 rij per persoon: project, stand belt|online|
+     pauze, gezien_at; hartslag elke 60 s zolang het tabblad in beeld is, na
+     150 s zonder teken = weg), belvloer_berichten (soort chat | tip | afspraak |
+     deal | doel | blok | blok_klaar | hulp; alleen chat/tip mag een gebruiker
+     zelf invoegen, en alleen de kolom soort is aan te passen), belvloer_reacties
+     ("Top"), belvloer_blokken (belblok met klok). Geen FK naar profiles/
+     campaigns (lock, zie v150); opruimen via pg_cron reachconnect-belvloer-
+     opruimen (03:17: berichten 30 dagen, tips 180 dagen). Alle vier in realtime.
+  3. RPC's: mijn_belvloer_projecten, belvloer_stand (project, beheer, leden,
+     teamteller van vandaag, lopend belblok; meldt een afgelopen belblok 1 keer
+     in de feed), belvloer_instellen (focus/doel/belkamer, beheer),
+     belvloer_blok_start/_stop (beheer), belvloer_hulp (melding type
+     belvloer_hulp aan de managers van het project, anders admins; 5 per 10 min;
+     het hulpbericht ziet alleen de vrager en beheer). Trigger
+     tr_call_logs_belvloer zet bij afspraak_gemaakt / deal / bruto_deal een
+     bericht in de feed en 1 keer per dag "teamdoel gehaald"; een fout daar
+     houdt een afboeking nooit tegen.
+  4. Frontend: src/lib/belvloer.js, src/hooks/useBelvloer.js (useBelvloer,
+     useBelvloerProjecten, useBelvloerHartslag, usePauze),
+     src/components/belvloer/Belvloer.jsx (het blok; BelvloerInhoud krijgt de
+     data als prop zodat strook en popup 1 verbinding delen), BelvloerStrook.jsx
+     (bovenin wi-midden van het belscherm, sticky, met popup rechtsonder en de
+     knop Hulp), BelvloerKaart.jsx (Vandaag), src/pages/Belvloer.jsx
+     (/belvloer/:campaignId?, met ?venster=1 een los venster van 380 breed).
+     Opmaak: src/styles/belvloer.css, alleen .bv-*; het blok past zich aan zijn
+     EIGEN breedte aan (container query, breed vanaf 640 px).
+  5. BEWUST NIET: cijfers of een ranglijst per persoon (onderzoek 15-12:
+     ranglijsten kunnen de prestatie verlagen), en de naam van de lead in de
+     feed. De teller is altijd van het team.
+  REGEL: een nieuw onderdeel op de belvloer gebruikt mijn_belvloer_ids() voor
+  toegang en toont nooit cijfers per persoon.
+  v186b: berichten van het team staan per project UIT (campaigns.belvloer_chat,
+  standaard false; besluit Noah: praten gaat in Discord). De insert-policy van
+  belvloer_berichten weigert chat/tip als de vlag uit staat, dus uit is echt uit.
+  Het blok verbergt dan het invoerveld en de tips en toont alleen automatische
+  regels; de belkamer-knop wordt de hoofdknop. Vinkje in ProjectSettingsModal.
+  v186c: Noah koos daarna toch voor berichten AAN: belvloer_chat staat nu
+  standaard op true (vinkje per project blijft, uit = alleen automatische regels).
+  De OUDE TEAMCHAT is uit de app gehaald: App.jsx laadt components/Chat.jsx niet
+  meer. Het bestand, de tabellen messages / chat_channels en de cron
+  reachconnect-chat-cleanup bestaan nog (niets gewist). Gevolg: een project
+  zonder belvloer heeft geen chat meer. Regel "chatknop verborgen in belmodus"
+  (v103) is daarmee vervallen.
+  Nog niet: bericht "nieuwe collega gestart", live meeluisteren (kan pas met
+  VoIP). Migratie: supabase/migrations/migration_v186_belvloer.sql.
+
+- **ALLEEN VRIJE ACCOUNTMANAGERS IN DE KEUZELIJST (v187, 2026-12-16, geen
+  migratie):** wens Noah: de accountmanager moet gekozen worden, maar op een
+  gekozen tijd staan alleen de accountmanagers in de lijst die dan vrij zijn.
+  Helper bezetteAccountmanagers({ amIds, start, type, excludeLeadId }) in
+  src/lib/appointments.js: zelfde regels als findAppointmentConflict
+  (agenda_blocks + andere afspraken, elke afspraak met zijn eigen duur), maar
+  in 2 queries voor de hele lijst; geeft een Set met wie bezet is.
+  1. Agenda (AfspraakInplannenModal): de lijst toont alleen wie vrij is op
+     datum + tijd + soort, met de regel "n van m vrij op dit moment". Wordt de
+     gekozen accountmanager bezet door een andere tijd, dan vervalt de keuze.
+     defaultAmId wordt door Agenda.jsx niet meer meegegeven (besluit Noah:
+     accountmanager kies je zelf).
+  2. Belscherm (WorkInterface, afboek-popup Afspraak): zonder gekozen moment
+     staat iedereen in de lijst (eerst accountmanager, dan zijn vrije tijden,
+     v171). Met een moment alleen wie dan vrij is; wie al gekozen was blijft
+     staan (de bestaande rode conflictmelding waarschuwt). Link "Ander moment
+     kiezen" wist het moment zodat iedereen weer in de lijst staat.
+  3. Lukt het ophalen niet, dan staat iedereen in de lijst: de conflictcheck
+     bij opslaan/afronden blijft de bewaking.
+  Niet op het bord (LeadBoard confirmDatePrompt): daar kies je geen
+  accountmanager, de afspraak gaat naar lead.assigned_to of naar jezelf.
+  REGEL: een nieuwe plek waar je een accountmanager kiest bij een moment =
+  bezetteAccountmanagers() gebruiken.
+  Bij de controle van v183-v186 (16-12) open gebleven, nog te doen:
+  de functie mijn_cijfers staat niet als SQL in de repo (v185-bestand is alleen
+  uitleg); afspraak_verwijderen controleert niet op klant_id, niet of
+  p_persoon bij het project hoort en bij admin niet op organisatie; het
+  bolletje "nieuw" op de belvloer-knop telt bij openen alle geladen berichten.

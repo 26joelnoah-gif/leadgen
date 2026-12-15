@@ -3,6 +3,7 @@
 // - Accountmanager van de afspraak (en admin/manager): afboeken als
 //   Wil nadenken / Deal / Betaald.
 // - Admin/manager: verplaatsen (datum/tijd en accountmanager) en verwijderen.
+// v184: verwijderen vraagt wat er met de lead gebeurt (beller / collega / lijst).
 // v110: blok "Uitbetaling beller" - wie de afspraak inplande en wat hij ervoor
 //   krijgt. Alleen admin/manager kan het bedrag zetten (DB-trigger bewaakt dat);
 //   de beller ziet het terug op zijn pagina "Mijn afspraken" en krijgt een melding.
@@ -17,6 +18,13 @@ import { APPOINTMENT_TYPES, appointmentMinutes, appointmentLabel, duurTekst } fr
 import { OUTCOMES, sentimentInfo, outcomeInfo, leadAddressText, navigationUrl, findAppointmentConflict } from '../lib/appointments'
 import PersonSelect from './PersonSelect' // v102
 import { mailSourceLabel } from '../lib/mailSources' // v157
+
+// v184b: teksten per reden waarom een afspraak uit de agenda gaat
+const REDEN_TEKST = {
+  verwijderd: { log: 'verwijderd', toast: 'Afspraak verwijderd', knop: 'Verwijder afspraak', kleur: 'var(--error, #EF4444)' },
+  afgezegd: { log: 'afgezegd door de klant', toast: 'Afspraak afgezegd', knop: 'Zet op afgezegd', kleur: '#F59E0B' },
+  no_show: { log: 'no-show (klant kwam niet)', toast: 'No-show vastgelegd', knop: 'Boek af als no-show', kleur: '#EF4444' },
+}
 
 function pad(n) { return String(n).padStart(2, '0') }
 function toLocalInput(iso) {
@@ -36,7 +44,12 @@ export default function AppointmentModal({ lead, accountmanagers = [], canManage
   const [moveAt, setMoveAt] = useState('')
   const [moveAm, setMoveAm] = useState('')
   const [moveError, setMoveError] = useState(null)
-  const [confirmDelete, setConfirmDelete] = useState(false)
+  // v184: verwijderen vraagt eerst wat er met de lead moet gebeuren
+  const [delOpen, setDelOpen] = useState(false)
+  const [delNaar, setDelNaar] = useState('lijst') // beller | persoon | lijst
+  const [delReden, setDelReden] = useState('verwijderd') // verwijderd | afgezegd | no_show
+  const [delPersoon, setDelPersoon] = useState('')
+  const [delCollegas, setDelCollegas] = useState([])
   // v110: uitbetaling voor de beller die deze afspraak inplande
   const [bellerNaam, setBellerNaam] = useState('')
   const [commissie, setCommissie] = useState('')
@@ -55,7 +68,10 @@ export default function AppointmentModal({ lead, accountmanagers = [], canManage
     setMoveAt(toLocalInput(lead.appointment_at))
     setMoveAm(lead.assigned_to || '')
     setMoveError(null)
-    setConfirmDelete(false)
+    setDelOpen(false)
+    setDelReden('verwijderd')
+    setDelNaar(lead.appointment_by ? 'beller' : 'lijst')
+    setDelPersoon('')
     setCommissie(lead.appointment_commission != null ? String(lead.appointment_commission) : '')
     setCommissieOpgeslagen(false)
     setNieuweBeller(lead.appointment_by || '')
@@ -216,24 +232,80 @@ export default function AppointmentModal({ lead, accountmanagers = [], canManage
     onChanged?.(lead.id, updates)
   }
 
-  // Verwijderen = afspraak eraf, lead terug in de belwachtrij (vrij voor iedereen)
+  // v184: verwijderen = afspraak eraf + keuze wat er met de lead gebeurt:
+  // terug naar de beller die de afspraak maakte, naar een collega, of terug in
+  // de lijst voor iedereen. Loopt via RPC afspraak_verwijderen (zet de eigenaar
+  // met de systeemvlag en stuurt de melding). Bij beller/collega wordt het een
+  // terugbelafspraak op naam: alleen die status houdt de wachtrij bij de eigenaar.
+  // v184b: zelfde vraag bij "Afgezegd" en "No-show" (ook voor de accountmanager
+  // van de afspraak). De afspraak gaat uit de agenda en de lead komt standaard
+  // bovenaan bij de beller om opnieuw in te plannen.
+  async function openVerwijderen(reden = 'verwijderd') {
+    setDelReden(reden)
+    setDelNaar(lead.appointment_by ? 'beller' : 'lijst')
+    setDelOpen(true)
+    const { data } = await supabase.rpc('terugbel_collegas', { p_lead: lead.id })
+    setDelCollegas(data || [])
+  }
   async function verwijderen() {
     if (busy) return
-    if (!confirmDelete) { setConfirmDelete(true); return }
+    if (delNaar === 'persoon' && !delPersoon) { toast('Kies eerst een collega', 'error'); return }
     setBusy(true)
-    const updates = {
-      appointment_at: null, status: 'later_bellen', next_contact_date: new Date().toISOString(),
-      assigned_to: null, locked_by: null, appointment_outcome: null, appointment_outcome_at: null,
-      appointment_outcome_by: null, updated_at: new Date().toISOString(),
-    }
-    const { error } = await supabase.from('leads').update(updates).eq('id', lead.id)
+    const { data, error } = await supabase.rpc('afspraak_verwijderen', {
+      p_lead: lead.id, p_naar: delNaar, p_persoon: delNaar === 'persoon' ? delPersoon : null, p_reden: delReden,
+    })
     setBusy(false)
     if (error) { toast(error.message || 'Verwijderen mislukt', 'error'); return }
-    logAct('afspraak_verwijderd', `Afspraak van ${fmt(lead.appointment_at)} verwijderd, lead terug naar "Later bellen"`)
-    toast('Afspraak verwijderd, lead staat weer op "Later bellen"', 'success')
+    const naarWie = data?.naam || null
+    const updates = {
+      appointment_at: null, status: naarWie ? 'terugbelafspraak' : 'later_bellen', next_contact_date: new Date().toISOString(),
+      assigned_to: data?.persoon || null, locked_by: null, appointment_outcome: null, appointment_outcome_at: null,
+      appointment_outcome_by: null, updated_at: new Date().toISOString(),
+    }
+    const wat = REDEN_TEKST[delReden] || REDEN_TEKST.verwijderd
+    logAct(`afspraak_${delReden}`, `Afspraak van ${fmt(lead.appointment_at)} ${wat.log}, ${naarWie ? `lead terug naar ${naarWie} (terugbelafspraak)` : 'lead terug in de lijst ("Later bellen")'}`)
+    toast(naarWie ? `${wat.toast}, lead staat bij ${naarWie}` : `${wat.toast}, lead staat weer in de lijst`, 'success')
     onChanged?.(lead.id, updates, { removed: true })
     onClose()
   }
+
+  const redenTekst = REDEN_TEKST[delReden] || REDEN_TEKST.verwijderd
+  const keuzePaneel = (
+    <div style={{ marginTop: 12, border: `1px solid ${redenTekst.kleur}`, borderRadius: 12, padding: 12, display: 'grid', gap: 8 }}>
+      <div style={{ fontWeight: 800, fontSize: '0.9rem' }}>Wat doen we met de lead?</div>
+      {delReden !== 'verwijderd' && (
+        <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>De afspraak gaat uit de agenda. De lead komt terug om opnieuw in te plannen.</div>
+      )}
+      {[
+        lead.appointment_by && { id: 'beller', titel: `Terug naar ${bellerNaam || 'de beller'}`, uitleg: 'Komt daar bovenaan als terugbelafspraak, met een melding.' },
+        { id: 'persoon', titel: 'Naar een collega', uitleg: 'Jij kiest wie de lead terugbelt.' },
+        { id: 'lijst', titel: 'Terug in de lijst, voor iedereen', uitleg: 'De eerste beller die vrij is krijgt hem.' },
+      ].filter(Boolean).map(o => (
+        <label key={o.id} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer', fontSize: '0.88rem' }}>
+          <input type="radio" name="del-naar" checked={delNaar === o.id} onChange={() => setDelNaar(o.id)} style={{ marginTop: 3 }} />
+          <span>
+            <span style={{ fontWeight: 700 }}>{o.titel}</span>
+            <span style={{ display: 'block', fontSize: '0.78rem', color: 'var(--text-muted)' }}>{o.uitleg}</span>
+          </span>
+        </label>
+      ))}
+      {delNaar === 'persoon' && (
+        <PersonSelect people={delCollegas} value={delPersoon} onChange={setDelPersoon} placeholder="Kies een collega" className="form-control" style={{ width: '100%' }} />
+      )}
+      <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+        <button type="button" className="btn btn-ghost" style={{ flex: 1 }} disabled={busy} onClick={() => setDelOpen(false)}>Annuleren</button>
+        <button
+          type="button"
+          className="btn btn-outline"
+          style={{ flex: 2, color: redenTekst.kleur, borderColor: redenTekst.kleur }}
+          disabled={busy || (delNaar === 'persoon' && !delPersoon)}
+          onClick={verwijderen}
+        >
+          {delReden === 'verwijderd' && <Trash2 size={15} />} {redenTekst.knop}
+        </button>
+      </div>
+    </div>
+  )
 
   const row = { display: 'flex', alignItems: 'flex-start', gap: 10, fontSize: '0.9rem', color: 'var(--text-primary)' }
   const sectionTitle = { fontSize: '0.72rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.8px', color: 'var(--text-muted)', margin: '18px 0 8px' }
@@ -337,6 +409,27 @@ export default function AppointmentModal({ lead, accountmanagers = [], canManage
                 )
               })}
             </div>
+            <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+              {[{ id: 'afgezegd', label: 'Afgezegd' }, { id: 'no_show', label: 'No-show' }].map(r => {
+                const actief = delOpen && delReden === r.id
+                const kleur = REDEN_TEKST[r.id].kleur
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => openVerwijderen(r.id)}
+                    style={{
+                      flex: 1, padding: '10px 6px', borderRadius: 10, fontWeight: 800, fontSize: '0.85rem', cursor: busy ? 'wait' : 'pointer',
+                      border: `2px solid ${kleur}`, background: actief ? kleur : 'transparent', color: actief ? '#fff' : kleur
+                    }}
+                  >
+                    {r.label}
+                  </button>
+                )
+              })}
+            </div>
+            {delOpen && delReden !== 'verwijderd' && keuzePaneel}
           </>
         )}
 
@@ -431,15 +524,19 @@ export default function AppointmentModal({ lead, accountmanagers = [], canManage
               <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Je kunt een afspraak ook in de weekagenda naar een ander moment slepen.</div>
             </div>
 
-            <button
-              type="button"
-              disabled={busy}
-              onClick={verwijderen}
-              className="btn btn-outline"
-              style={{ width: '100%', marginTop: 16, color: 'var(--error, #EF4444)', borderColor: 'var(--error, #EF4444)' }}
-            >
-              <Trash2 size={15} /> {confirmDelete ? 'Zeker weten? Klik nogmaals' : 'Afspraak verwijderen'}
-            </button>
+            {!(delOpen && delReden === 'verwijderd') ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => openVerwijderen('verwijderd')}
+                className="btn btn-outline"
+                style={{ width: '100%', marginTop: 16, color: 'var(--error, #EF4444)', borderColor: 'var(--error, #EF4444)' }}
+              >
+                <Trash2 size={15} /> Afspraak verwijderen
+              </button>
+            ) : (
+              keuzePaneel
+            )}
           </>
         )}
 

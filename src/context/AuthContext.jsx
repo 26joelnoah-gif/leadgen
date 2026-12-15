@@ -26,13 +26,14 @@ export function AuthProvider({ children }) {
   const [sessionCallCount, setSessionCallCount] = useState(0)
   const pingClickCountRef = useRef(0) // v43: klik-teller voor intensiteit/ingelogde-tijd (Admin)
 
-  // v94: rol-switcher voor admin (kan werken als admin, beller of accountmanager)
-  const [effectiveRoleState, setEffectiveRoleState] = useState(() => {
-    try { return localStorage.getItem('reachconnect-effective-role') || null } catch { return null }
-  })
-  const [projectRoles, setProjectRoles] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('reachconnect-project-roles') || '{}') } catch { return {} }
-  })
+  // v183: de rol-switcher (v94) is weg. Oude keuze uit de browser halen,
+  // zodat niemand in een oude werkmodus blijft hangen.
+  useEffect(() => {
+    try {
+      localStorage.removeItem('reachconnect-effective-role')
+      localStorage.removeItem('reachconnect-project-roles')
+    } catch { /* private browsing */ }
+  }, [])
 
   // Check if Supabase is configured, otherwise use demo mode
   useEffect(() => {
@@ -125,19 +126,7 @@ export function AuthProvider({ children }) {
     return data
   }
 
-  // v94-fix: de rol-switcher (effectiveRole/projectRoles) stond in localStorage
-  // zonder ooit gewist te worden, dus een admin die 1x "Beller" of
-  // "Accountmanager" had gekozen bleef daar - ook na uitloggen en weer
-  // inloggen (of voor een andere admin op hetzelfde apparaat) - in staan.
-  // Wissen bij signOut zodat een nieuwe sessie altijd met de echte rol start.
-  function clearEffectiveRoleStorage() {
-    try {
-      localStorage.removeItem('reachconnect-effective-role')
-      localStorage.removeItem('reachconnect-project-roles')
-    } catch { /* private browsing */ }
-    setEffectiveRoleState(null)
-    setProjectRoles({})
-  }
+  function clearEffectiveRoleStorage() { /* v183: werkmodus bestaat niet meer */ }
 
   async function signOut() {
     if (isDemoMode) {
@@ -241,28 +230,13 @@ export function AuthProvider({ children }) {
   // v94: rol-switcher helpers
   const isOwner = user?.email === 'noah.ando1@icloud.com' || profile?.email === 'noah.ando1@icloud.com'
   const isAdmin = profile?.role === 'admin' || isOwner
-  const effectiveRole = (isAdmin && effectiveRoleState) ? effectiveRoleState : (profile?.role || 'employee')
-
-  function setEffectiveRole(role) {
-    setEffectiveRoleState(role)
-    try {
-      if (role) localStorage.setItem('reachconnect-effective-role', role)
-      else localStorage.removeItem('reachconnect-effective-role')
-    } catch { /* private browsing */ }
-  }
-
-  function setProjectRole(projectId, role) {
-    setProjectRoles(prev => {
-      const next = { ...prev, [projectId]: role }
-      try { localStorage.setItem('reachconnect-project-roles', JSON.stringify(next)) } catch { /* ignore */ }
-      return next
-    })
-  }
-
-  function getProjectRole(projectId) {
-    if (projectId && projectRoles[projectId]) return projectRoles[projectId]
-    return effectiveRole
-  }
+  // v183: effectiveRole is altijd de echte rol. De naam blijft bestaan omdat
+  // Header, App, Agenda en LeadBoard hem lezen.
+  const effectiveRole = profile?.role || 'employee'
+  const projectRoles = {}
+  function setEffectiveRole() {}
+  function setProjectRole() {}
+  function getProjectRole() { return effectiveRole }
 
   return (
     <AuthContext.Provider value={{ 

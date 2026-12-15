@@ -56,7 +56,7 @@ function fmtBeltijd(totalSeconds) {
 }
 
 export default function Admin() {
-  const { user, profile, isWorking, toggleWorkingMode, isDemoMode, effectiveRole, setEffectiveRole, setProjectRole, getProjectRole, projectRoles } = useAuth()
+  const { user, profile, isWorking, toggleWorkingMode, isDemoMode } = useAuth()
   const toast = useToast()
   const { leadLists, fetchLeadLists } = useLeadLists()
 
@@ -594,49 +594,6 @@ export default function Admin() {
       <Header />
 
       <main className="container-wide py-6 px-8">
-        {/* v94: per-project rolkiezer voor admin. De algemene werkmodus (Admin/Beller/
-            Accountmanager) schakel je met de rol-pill rechtsboven in de header - die staat
-            nu maar op 1 plek, om verwarring/dubbele UI te voorkomen. */}
-        {campaigns.length > 0 && (
-          <div className="glass-panel p-5 mb-6 border border-primary/40" style={{ background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.1) 0%, rgba(139, 92, 246, 0.1) 100%)', boxShadow: '0 4px 20px rgba(59, 130, 246, 0.1)' }}>
-            <div className="mb-3">
-              <h3 className="font-black text-sm uppercase tracking-widest text-primary flex items-center gap-2">
-                <Shield size={16} /> Rol per project
-              </h3>
-              <p className="text-muted text-xs mt-1" style={{ maxWidth: '680px' }}>
-                Stel je specifieke rol per project in - handig als je in het ene project als
-                accountmanager werkt en in het andere als beller. Je algemene werkmodus wissel
-                je met de knop rechtsboven in de header.
-              </p>
-            </div>
-            <div>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
-                {campaigns.map(c => {
-                  const currentRole = getProjectRole(c.id)
-                  return (
-                    <div key={c.id} className="p-2.5 rounded-lg border border-border bg-dark/60 flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold truncate">{c.name}</span>
-                      <select
-                        value={currentRole}
-                        onChange={e => {
-                          setProjectRole(c.id, e.target.value)
-                          toast(`Rol voor project "${c.name}" ingesteld op ${e.target.value === 'accountmanager' ? 'Accountmanager' : e.target.value === 'employee' ? 'Beller' : 'Admin'}`, 'success')
-                        }}
-                        className="form-dark text-xs"
-                        style={{ padding: '3px 6px', borderRadius: '6px' }}
-                      >
-                        <option value="admin">Admin</option>
-                        <option value="employee">Beller</option>
-                        <option value="accountmanager">Accountmanager</option>
-                      </select>
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-          </div>
-        )}
-
         {/* TABS MENU */}
         <div className="tab-bar mb-8">
            {[

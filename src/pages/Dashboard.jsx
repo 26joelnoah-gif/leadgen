@@ -22,6 +22,7 @@ import MyMailStats from '../components/MyMailStats' // v82
 import MyAppointmentStats from '../components/MyAppointmentStats' // v110
 import OpvolgBlok from '../components/OpvolgBlok' // v144
 import MijnDag from '../components/MijnDag' // v150
+import BelvloerKaart from '../components/belvloer/BelvloerKaart' // v186
 import NieuwsBlok from '../components/NieuwsBlok' // v108
 import { useToast } from '../components/Toast'
 import PersonSelect from '../components/PersonSelect' // v102
@@ -33,7 +34,7 @@ function fmtSecs(totalSeconds) {
 }
 
 export default function Dashboard() {
-  const { user, profile, signOut, isWorking, toggleWorkingMode, startWorkingWithList, isDemoMode, sessionCallCount, effectiveRole, setEffectiveRole } = useAuth()
+  const { user, profile, signOut, isWorking, toggleWorkingMode, startWorkingWithList, isDemoMode, sessionCallCount } = useAuth()
   const toast = useToast()
   // v181: geen hele leadlijst meer ophalen; de tellers komen uit RPC dashboard_tellers
   const { createLead } = useLeads({ autoFetch: false })
@@ -425,6 +426,7 @@ export default function Dashboard() {
         {/* v144: wat moet er vandaag opgevolgd worden (admin/manager: per persoon) */}
         {/* v150: eigen dagdoel + bereik per uur */}
         {isBeller && <MijnDag />}
+        <BelvloerKaart />
         <OpvolgBlok />
 
         {/* v82: mailteller voor bellers die via de Mailingservice mailen

@@ -105,3 +105,43 @@ export async function findAppointmentConflict({ amId, start, excludeLeadId, type
   if (overlap) return `Er staat al een afspraak op dit moment (${overlap.name})`
   return null
 }
+
+// Wie van deze accountmanagers is op dit moment NIET vrij? Zelfde regels als
+// findAppointmentConflict (blokkades + andere afspraken, elke afspraak met
+// zijn eigen duur), maar in 2 queries voor de hele lijst. Geeft een Set met
+// de ids van wie bezet is. Gooit een fout als ophalen niet lukt: de aanroeper
+// toont dan iedereen (de conflictcheck bij opslaan blijft de bewaking).
+export async function bezetteAccountmanagers({ amIds, start, type, excludeLeadId }) {
+  const bezet = new Set()
+  if (!amIds?.length || !start) return bezet
+  const targetStart = new Date(start)
+  if (isNaN(targetStart.getTime())) return bezet
+  const targetEnd = new Date(targetStart.getTime() + appointmentMinutes(type) * 60 * 1000)
+
+  const { data: blocks, error: blokFout } = await supabase
+    .from('agenda_blocks')
+    .select('user_id')
+    .in('user_id', amIds)
+    .lt('start_at', targetEnd.toISOString())
+    .gt('end_at', targetStart.toISOString())
+  if (blokFout) throw blokFout
+  for (const b of blocks || []) bezet.add(b.user_id)
+
+  let q = supabase
+    .from('leads')
+    .select('id, assigned_to, appointment_at, appointment_type')
+    .in('assigned_to', amIds)
+    .eq('status', 'afspraak_gemaakt')
+    .gte('appointment_at', new Date(targetStart.getTime() - MAX_APPOINTMENT_MS).toISOString())
+    .lte('appointment_at', targetEnd.toISOString())
+    .is('deleted_at', null)
+  if (excludeLeadId) q = q.neq('id', excludeLeadId)
+  const { data: appts, error: afspraakFout } = await q
+  if (afspraakFout) throw afspraakFout
+  for (const a of appts || []) {
+    const s = new Date(a.appointment_at)
+    const e = new Date(s.getTime() + appointmentMinutes(a) * 60 * 1000)
+    if (s < targetEnd && e > targetStart) bezet.add(a.assigned_to)
+  }
+  return bezet
+}

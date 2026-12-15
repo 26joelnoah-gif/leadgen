@@ -9,6 +9,7 @@ import NotificationBell from './NotificationBell'
 import AccountSettingsModal from './AccountSettingsModal'
 import { useToolAccess } from '../hooks/useToolAccess'
 import { useLeadBoardAccess } from '../hooks/useLeadBoardAccess'
+import { useBelvloerProjecten } from '../hooks/useBelvloer' // v186
 import { useAccountManagementAccess } from '../hooks/useAccountManagement'
 import { useLeadLists } from '../hooks/useLeadLists'
 import { useToast } from './Toast'
@@ -37,7 +38,7 @@ function BalkIcoon({ path }) {
 }
 
 export default function Header({ onOpenSettings }) {
-  const { user, profile, signOut, sessionCallCount, toggleWorkingMode, startWorkingWithList, isWorking, effectiveRole, setEffectiveRole, updateProfileLocal } = useAuth()
+  const { user, profile, signOut, sessionCallCount, toggleWorkingMode, startWorkingWithList, isWorking, effectiveRole, updateProfileLocal } = useAuth()
   const designToast = useToast() // v105
   const [skinStand, setSkinStand] = useState(() => (leesSkin() === 'glas' ? leesGlas() : 'uit')) // v163
   const { theme, toggleTheme } = useTheme()
@@ -56,6 +57,8 @@ export default function Header({ onOpenSettings }) {
   const hasOfferteTool = (toolKeys || []).some(k => OFFERTE_TOOL_KEYS.includes(k))
   // v62: tab Leads (gedeelde leadlijst) zodra je minimaal 1 bellijst kunt zien
   const { hasLeadBoard } = useLeadBoardAccess()
+  // v186: Belvloer zodra een project van jou een belvloer heeft (admin altijd)
+  const { heeftBelvloer } = useBelvloerProjecten()
   // v68: tab Klanten zodra je in het team van een accountmanagement-project zit
   const { hasAccountManagement } = useAccountManagementAccess()
 
@@ -137,7 +140,7 @@ export default function Header({ onOpenSettings }) {
       ]
     : isAccountmanager
     ? [
-        { titel: 'Werk', items: [...L('/agenda', 'Agenda'), ...L('/leads', 'Leads'), ...L('/videocalls', 'Videocalls')] }, // v152
+        { titel: 'Werk', items: [...L('/agenda', 'Agenda'), ...L('/leads', 'Leads'), ...L('/videocalls', 'Videocalls'), ...L('/belvloer', 'Belvloer', heeftBelvloer)] }, // v152, v186
         { titel: 'Overzicht', items: [...L('/offertes', 'Offertes', hasOfferteTool), ...L('/roosters', 'Rooster')] }, // v112
         { titel: 'Meer', inklap: true, items: [...L('/tba', 'Terugbellen'), ...L('/belgeschiedenis', 'Belgeschiedenis'), ...L('/tools', 'Tools', hasTools)] },
       ]
@@ -153,11 +156,13 @@ export default function Header({ onOpenSettings }) {
           ...L('/', 'Vandaag'),
           ...L('/leads', 'Leads', hasLeadBoard), // v62
           ...L('/tba', 'Terugbellen'),
+          ...L('/belvloer', 'Belvloer', heeftBelvloer), // v186
           ...L('/agenda', 'Agenda', canViewAgenda), // v140
           ...L('/videocalls', 'Videocalls', canViewAgenda || isManager), // v152
           ...L('/accountmanagement', 'Accountbeheer', hasAccountManagement), // v68
         ] },
         { titel: 'Overzicht', items: [
+          ...L('/mijn-cijfers', 'Mijn cijfers'), // v185
           ...L('/belgeschiedenis', 'Belgeschiedenis'), // v170
           ...L('/mijn-afspraken', 'Mijn afspraken', canViewAgenda), // v110
           ...L('/earnings', 'Verdiensten', canViewEarnings), // v51
@@ -196,7 +201,7 @@ export default function Header({ onOpenSettings }) {
   ]
   // Admin in werkmodus Admin: alleen Werk open, de rest ingeklapt
   const adminModusGroepen = [
-    { titel: 'Werk', items: [...L('/', 'Vandaag'), ...L('/leads', 'Leads', hasLeadBoard), ...L('/agenda', 'Agenda')] },
+    { titel: 'Werk', items: [...L('/', 'Vandaag'), ...L('/leads', 'Leads', hasLeadBoard), ...L('/agenda', 'Agenda'), ...L('/belvloer', 'Belvloer')] }, // v186
     beheerMensen,
     beheerLeads,
     { titel: 'Meer', inklap: true, items: [
@@ -282,79 +287,6 @@ export default function Header({ onOpenSettings }) {
         </div>
 
         <div className="header-actions" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-          {/* v94: Admin Rol-Switcher Pill */}
-          {isRealAdmin && (
-            <div
-              className="role-switcher-pill"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '2px',
-                background: 'var(--bg-elevated)',
-                border: '1.5px solid var(--primary)',
-                boxShadow: '0 0 12px rgba(59, 130, 246, 0.25)',
-                borderRadius: '20px',
-                padding: '2px 4px',
-                flexShrink: 0
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => { setEffectiveRole('admin'); toast('Werkmodus: Admin', 'info') }}
-                style={{
-                  background: activeRole === 'admin' ? 'var(--secondary)' : 'transparent',
-                  color: activeRole === 'admin' ? '#000' : 'var(--text-muted)',
-                  fontWeight: activeRole === 'admin' ? 800 : 600,
-                  fontSize: '0.72rem',
-                  border: 'none',
-                  borderRadius: '16px',
-                  padding: '4px 9px',
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease'
-                }}
-                title="Admin beheer-interface"
-              >
-                🛡️ Admin
-              </button>
-              <button
-                type="button"
-                onClick={() => { setEffectiveRole('employee'); toast('Werkmodus: Beller', 'info') }}
-                style={{
-                  background: activeRole === 'employee' ? 'var(--primary)' : 'transparent',
-                  color: activeRole === 'employee' ? '#fff' : 'var(--text-muted)',
-                  fontWeight: activeRole === 'employee' ? 800 : 600,
-                  fontSize: '0.72rem',
-                  border: 'none',
-                  borderRadius: '16px',
-                  padding: '4px 9px',
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease'
-                }}
-                title="Beller interface (dialer, dashboard)"
-              >
-                📞 Beller
-              </button>
-              <button
-                type="button"
-                onClick={() => { setEffectiveRole('accountmanager'); toast('Werkmodus: Accountmanager', 'info') }}
-                style={{
-                  background: activeRole === 'accountmanager' ? '#8B5CF6' : 'transparent',
-                  color: activeRole === 'accountmanager' ? '#fff' : 'var(--text-muted)',
-                  fontWeight: activeRole === 'accountmanager' ? 800 : 600,
-                  fontSize: '0.72rem',
-                  border: 'none',
-                  borderRadius: '16px',
-                  padding: '4px 9px',
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease'
-                }}
-                title="Accountmanager interface (leadbord & agenda)"
-              >
-                💼 AM
-              </button>
-            </div>
-          )}
-
           {/* v75: meldingen, o.a. als een collega een lead van je overneemt */}
           <NotificationBell />
           {(activeRole === 'employee' || isRecruiter || isBackoffice) && (

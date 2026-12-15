@@ -55,6 +55,8 @@ const Tekenen = laadPagina(() => import('./pages/Tekenen'))
 const Agenda = laadPagina(() => import('./pages/Agenda'))
 const MijnAfspraken = laadPagina(() => import('./pages/MijnAfspraken')) // v110
 const Belgeschiedenis = laadPagina(() => import('./pages/Belgeschiedenis')) // v170
+const MijnCijfers = laadPagina(() => import('./pages/MijnCijfers')) // v185
+const BelvloerPagina = laadPagina(() => import('./pages/Belvloer')) // v186
 const Videocalls = laadPagina(() => import('./pages/Videocalls')) // v152
 const Settertool = laadPagina(() => import('./pages/Settertool')) // v159
 const Offertes = laadPagina(() => import('./pages/Offertes')) // v112
@@ -71,11 +73,12 @@ const BriefingScript = laadPagina(() => import('./pages/BriefingScript'))
 // v181: belscherm en teamchat zitten niet meer in het startbestand. Ze laden
 // pas als ze nodig zijn (en stil op de achtergrond via laadAlvast).
 const WorkInterface = laadPagina(() => import('./components/WorkInterface'))
-const Chat = laadPagina(() => import('./components/Chat'))
+// v186c: de oude teamchat (components/Chat.jsx) wordt niet meer geladen; berichten
+// staan nu op de belvloer. Het bestand en de tabellen (messages, chat_channels) bestaan nog.
 
 function laadAlvast() {
   const lijst = [
-    () => import('./components/WorkInterface'), () => import('./components/Chat'),
+    () => import('./components/WorkInterface'),
     () => import('./pages/LeadBoard'), () => import('./pages/Agenda'),
     () => import('./pages/MijnAfspraken'), () => import('./pages/Admin'),
     () => import('./pages/Recruitment'), () => import('./pages/Roosters'),
@@ -316,14 +319,6 @@ function AppRoutes() {
           <OvereenkomstGate />
         </ErrorBoundary>
       )}
-      {/* v85: teamchat is overal beschikbaar (was alleen op het dashboard),
-          behalve op de publieke tekenpagina. Eigen grens: gaat de chat stuk,
-          dan blijft de rest gewoon werken. */}
-      {user && !location.pathname.startsWith('/tekenen') && !location.pathname.startsWith('/verklaring/') && !location.pathname.startsWith('/aanmelden') && (
-        <ErrorBoundary naam="teamchat" variant="stil">
-          <Suspense fallback={null}><Chat /></Suspense>
-        </ErrorBoundary>
-      )}
       {/* v130: Te doen-paneel met opvolgingen/terugbelafspraken die nu aan de beurt zijn */}
       {user && (
         <ErrorBoundary naam="tedoen" variant="stil">
@@ -450,6 +445,24 @@ function AppRoutes() {
         element={
           <ProtectedRoute>
             <Belgeschiedenis />
+          </ProtectedRoute>
+        }
+      />
+      {/* v186: digitale belvloer per project (ook als los venster met ?venster=1) */}
+      <Route
+        path="/belvloer/:campaignId?"
+        element={
+          <ProtectedRoute>
+            <BelvloerPagina />
+          </ProtectedRoute>
+        }
+      />
+      {/* v185: eigen cijfers naast het gemiddelde */}
+      <Route
+        path="/mijn-cijfers"
+        element={
+          <ProtectedRoute>
+            <MijnCijfers />
           </ProtectedRoute>
         }
       />

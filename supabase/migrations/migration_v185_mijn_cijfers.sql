@@ -1,0 +1,14 @@
+-- v185 (2026-12-15): RPC mijn_cijfers(p_dagen) voor de pagina /mijn-cijfers.
+-- Toegepast in Supabase. De volledige functie staat in de database
+-- (pg_get_functiondef('public.mijn_cijfers(integer)'::regprocedure)).
+-- Regels:
+--  - alleen sales-projecten in de eigen organisatie, geen am_release / teruggezet
+--  - belletje  = call_log zonder bron (bord-acties tellen niet als belletje)
+--  - gesprek   = belletje dat geen geen_gehoor / voicemail / verkeerd_nummer was
+--  - afspraak  = disposition afspraak_gemaakt (ook via bord of mailbron)
+--  - 'ik'      = alleen auth.uid()
+--  - 'team'    = opgeteld over de bellers in de projecten waar ik belde, met
+--                minstens 30 belletjes in de periode (plus ikzelf); null als het
+--                minder dan 3 bellers zijn (anders is een collega terug te rekenen)
+--  - 'weken'   = eigen belletjes/gesprekken/afspraken per week, laatste 8 weken
+-- security definer + revoke van public/anon, execute voor authenticated.

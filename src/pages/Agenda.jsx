@@ -123,7 +123,6 @@ export default function Agenda() {
   // v165: afspraak inplannen door op een tijd te klikken (admin/manager)
   const [klikKeuze, setKlikKeuze] = useState(null) // { x, y, date, amId }
   const [planDatum, setPlanDatum] = useState(null)
-  const [planAmId, setPlanAmId] = useState(null)
   // v165: meerdere agenda's over elkaar (admin/manager). null = nog niet gezet = iedereen
   const [zichtbaar, setZichtbaar] = useState(null)
   const [vrijModus, setVrijModus] = useState('iedereen') // 'uit' | 'iedereen' | 'iemand'
@@ -648,7 +647,6 @@ export default function Agenda() {
                 onClick={() => {
                   const d = new Date()
                   d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15, 0, 0)
-                  setPlanAmId(zichtbareMensen.length === 1 ? zichtbareMensen[0].id : null)
                   setPlanDatum(d)
                 }}
                 className="btn btn-primary btn-sm"
@@ -1133,7 +1131,7 @@ export default function Agenda() {
                 {klikKeuze.vrij.length ? `Vrij: ${klikKeuze.vrij.join(', ')}` : 'Niemand van de getoonde agenda\'s is vrij'}
               </div>
               <button type="button" className="btn btn-primary btn-sm" style={{ width: '100%', marginBottom: 6, justifyContent: 'center' }}
-                onClick={() => { setPlanAmId(klikKeuze.amId); setPlanDatum(klikKeuze.date); setKlikKeuze(null) }}>
+                onClick={() => { setPlanDatum(klikKeuze.date); setKlikKeuze(null) }}>
                 <CalendarPlus size={14} /> Afspraak inplannen
               </button>
               <button type="button" className="btn btn-outline btn-sm" style={{ width: '100%', justifyContent: 'center' }}
@@ -1150,7 +1148,6 @@ export default function Agenda() {
           onSaved={fetchData}
           initialDate={planDatum}
           people={accountmanagers}
-          defaultAmId={planAmId}
         />
 
         {/* Modal voor blokkeren */}

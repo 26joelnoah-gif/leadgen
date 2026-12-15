@@ -13,6 +13,13 @@ import Header from '../components/Header'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts'
 import PersonSelect from '../components/PersonSelect' // v102
 
+// v161: niet elke call_logs-rij is een gesprek. 'teruggezet' (am_release) is
+// een lead terugzetten in de pool: geen werk, telt nergens mee. Bord, offerte
+// en een afspraak via de mailbron tellen als resultaat, niet als gesprek.
+const GEEN_WERK_DISPOSITIES = new Set(['teruggezet'])
+const GEEN_GESPREK_BRONNEN = new Set(['bord', 'am_release', 'bron_afspraak', 'offerte_send', 'offerte_remote'])
+const isGesprek = log => !GEEN_GESPREK_BRONNEN.has(log.source || '')
+
 // Seconden -> "1u 11m 22s"
 function fmtDuration(totalSeconds) {
   const s = Math.max(0, Math.round(totalSeconds || 0))
@@ -193,6 +200,7 @@ export default function Reports() {
   // alle KPI's, tabbladen en de export rekenen op projectLogs
   const projectLogs = useMemo(() => (
     callLogs.filter(l => {
+      if (GEEN_WERK_DISPOSITIES.has(l.disposition)) return false
       if (filterProject !== 'all' && listToCampaign[l.lead_list_id] !== filterProject) return false
       if (filterTeam !== 'all' && !teamMemberIds[filterTeam]?.has(l.agent_id)) return false
       if (selectedAgents.size > 0 && !selectedAgents.has(l.agent_id)) return false
@@ -216,7 +224,7 @@ export default function Reports() {
       }
       const a = byAgent[id]
       // v103: een sleep op het bord is werk, maar geen gesprek
-      if (log.source === 'bord') a.bord++
+      if (!isGesprek(log)) a.bord++
       else a.calls++
       // v24: effectieve beltijd (gemaximeerd per afboeking) is leidend
       a.seconds += effectiveSeconds(log.disposition, log.duration_seconds)
@@ -252,7 +260,7 @@ export default function Reports() {
         }
       }
       const p = byList[id]
-      if (log.source === 'bord') p.bord++
+      if (!isGesprek(log)) p.bord++
       else p.calls++
       p.seconds += effectiveSeconds(log.disposition, log.duration_seconds)
       p.agents.add(log.agent_id)
@@ -579,7 +587,7 @@ export default function Reports() {
                     {agentStats.map(a => (
                       <tr key={a.id}>
                         <td><strong>{a.name}</strong></td>
-                        <td>{a.calls}{a.bord > 0 && <span className="text-muted" style={{ fontSize: '0.72rem', fontWeight: 600, marginLeft: 6 }} title="Statuswissels via het bord (tellen als werk, niet als beltijd)">+{a.bord} bord</span>}</td>
+                        <td>{a.calls}{a.bord > 0 && <span className="text-muted" style={{ fontSize: '0.72rem', fontWeight: 600, marginLeft: 6 }} title="Statuswissels via het bord, offertes en afspraken via de mailbron (tellen als resultaat, niet als gesprek)">+{a.bord} bord</span>}</td>
                         <td style={{ fontWeight: 700, color: 'var(--secondary)' }}>{fmtDuration(a.seconds)}</td>
                         <td>{fmtDuration(a.avgSeconds)}</td>
                         <td style={{ fontWeight: 800, color: 'var(--info)' }}>{a.callsPerHour.toFixed(1)}</td>
@@ -882,7 +890,7 @@ export default function Reports() {
                         <td style={{ fontFamily: 'monospace', fontSize: '0.85rem' }}>{log.lead?.phone || ''}</td>
                         <td className="text-muted" style={{ fontSize: '0.85rem' }}>{log.list?.name || '-'}</td>
                         <td style={{ fontWeight: 700 }}>
-                          {log.source === 'bord' ? <span className="text-muted" style={{ fontWeight: 600 }}>via bord</span> : fmtDuration(effectiveSeconds(log.disposition, log.duration_seconds))}
+                          {!isGesprek(log) ? <span className="text-muted" style={{ fontWeight: 600 }}>{log.source === 'bord' ? 'via bord' : 'geen gesprek'}</span> : fmtDuration(effectiveSeconds(log.disposition, log.duration_seconds))}
                           {isCapped(log.disposition, log.duration_seconds) && (
                             <span className="text-muted" style={{ fontWeight: 400, fontSize: '0.75rem' }} title="Kloktijd lag boven het maximum voor deze afboeking; alleen de effectieve tijd telt mee voor uren en uitbetaling">
                               {' '}(klok {fmtDuration(log.duration_seconds)})

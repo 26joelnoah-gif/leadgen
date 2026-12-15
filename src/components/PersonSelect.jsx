@@ -132,7 +132,7 @@ export default function PersonSelect({
         <div
           ref={panelRef}
           style={{
-            position: 'fixed', left: pos.left, width: pos.width, top: pos.top, bottom: pos.bottom, zIndex: 10000,
+            position: 'fixed', left: pos.left, width: pos.width, top: pos.top, bottom: pos.bottom, zIndex: 18000, // boven elke popup (hoogste is 11000), onder onderhoud (19000)
             background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 10,
             boxShadow: '0 12px 32px rgba(0,0,0,0.35)', overflow: 'hidden', color: 'var(--text-main)',
           }}

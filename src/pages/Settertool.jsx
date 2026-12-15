@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { CheckCircle2, BookOpen, BarChart3, MessageCircle } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { CheckCircle2, BookOpen, MessageCircle } from 'lucide-react'
 import Header from '../components/Header'
 import LoadingSpinner from '../components/LoadingSpinner'
 import { useAuth } from '../context/AuthContext'
@@ -11,32 +11,18 @@ import { foutTekst } from '../lib/retry'
 
 // v159: Settertool - onboarding + weekchecklist (iedere setter), open
 // afspraken die nog via WhatsApp bevestigd moeten worden, en voor admin /
-// projectmanager het overzicht per setter en per haak (echte data).
-const PERIODES = [
-  { id: 'week', label: 'Deze week', van: () => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d } },
-  { id: 'maand', label: 'Deze maand', van: () => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(1); return d } },
-  { id: '30', label: 'Laatste 30 dagen', van: () => new Date(Date.now() - 30 * 864e5) },
-  { id: 'alles', label: 'Alles', van: () => new Date('2026-01-01T00:00:00Z') },
-]
-
-const pct = (a, b) => (b > 0 ? `${Math.round((a / b) * 100)}%` : '-')
-
+// v161: het overzicht per setter staat in Rapportage, niet meer hier.
 export default function Settertool() {
-  const { profile, user } = useAuth()
+  const { user } = useAuth()
   const toast = useToast()
   const [projecten, setProjecten] = useState(null)
   const [projectId, setProjectId] = useState(null)
   const [tab, setTab] = useState('onboarding')
   const [vinkjes, setVinkjes] = useState([])
   const [open, setOpen] = useState([])
-  const [periode, setPeriode] = useState('week')
-  const [overzicht, setOverzicht] = useState(null)
-  const [overzichtFout, setOverzichtFout] = useState(null)
 
-  const isAdmin = profile?.role === 'admin'
   const project = projecten?.find(p => p.id === projectId) || null
   const tool = setterTool(project?.setter_tool)
-  const magOverzicht = isAdmin || (project && project.isManager)
 
   useEffect(() => {
     if (!user?.id) return
@@ -95,25 +81,6 @@ export default function Settertool() {
     toast('Afspraak staat op bevestigd', 'success')
   }
 
-  // Overzicht
-  useEffect(() => {
-    if (tab !== 'overzicht' || !magOverzicht || !projectId) return
-    let weg = false
-    setOverzicht(null); setOverzichtFout(null)
-    const van = PERIODES.find(p => p.id === periode).van()
-    supabase.rpc('settertool_overzicht', { p_campaign: projectId, p_van: van.toISOString(), p_tot: new Date(Date.now() + 864e5).toISOString() })
-      .then(({ data, error }) => {
-        if (weg) return
-        if (error) setOverzichtFout(foutTekst(error))
-        else setOverzicht(data || { setters: [], haken: [] })
-      })
-    return () => { weg = true }
-  }, [tab, magOverzicht, projectId, periode])
-
-  const totaal = useMemo(() => (overzicht?.setters || []).reduce((t, r) => ({
-    gebeld: t.gebeld + r.gebeld, bereikt: t.bereikt + r.bereikt, afspraken: t.afspraken + r.afspraken, bevestigd: t.bevestigd + r.bevestigd,
-  }), { gebeld: 0, bereikt: 0, afspraken: 0, bevestigd: 0 }), [overzicht])
-
   if (projecten === null) return (<><Header /><LoadingSpinner /></>)
 
   const tabKnop = (id, label, icon) => (
@@ -135,7 +102,6 @@ export default function Settertool() {
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', margin: '12px 0 20px' }}>
               {tabKnop('onboarding', 'Onboarding', <BookOpen size={14} />)}
               {tabKnop('bevestigen', `Te bevestigen${open.length ? ` (${open.length})` : ''}`, <MessageCircle size={14} />)}
-              {magOverzicht && tabKnop('overzicht', 'Overzicht', <BarChart3 size={14} />)}
               {projecten.length > 1 && (
                 <select value={projectId || ''} onChange={e => setProjectId(e.target.value)} style={{ marginLeft: 'auto', padding: '6px 10px', borderRadius: 8, background: 'var(--bg-elevated)', color: 'var(--text-primary)', border: '1px solid var(--border)' }}>
                   {projecten.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -195,58 +161,6 @@ export default function Settertool() {
               </div>
             )}
 
-            {tab === 'overzicht' && magOverzicht && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  {PERIODES.map(p => (
-                    <button key={p.id} type="button" onClick={() => setPeriode(p.id)} className={`btn btn-sm ${periode === p.id ? 'btn-primary' : 'btn-outline'}`}>{p.label}</button>
-                  ))}
-                </div>
-                {overzichtFout && <p style={{ color: 'var(--error)' }}>Overzicht niet geladen: {overzichtFout}</p>}
-                {!overzicht && !overzichtFout && <LoadingSpinner />}
-                {overzicht && (
-                  <>
-                    <section className="card" style={{ padding: '16px 18px', overflowX: 'auto' }}>
-                      <h2 style={{ fontSize: '1.05rem', marginBottom: 8 }}>Per setter</h2>
-                      {overzicht.setters.length === 0 ? <p style={{ color: 'var(--text-muted)' }}>Nog geen gesprekken in deze periode.</p> : (
-                        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                          <thead><tr>{['Setter', 'Gebeld', 'Bereikt', 'Afspraken', 'Bevestigd', 'Afspraak per bereikt'].map(k => <th key={k} style={th}>{k}</th>)}</tr></thead>
-                          <tbody>
-                            {overzicht.setters.map(r => (
-                              <tr key={r.setter_id}>
-                                <td style={td}>{r.naam}</td><td style={td}>{r.gebeld}</td><td style={td}>{r.bereikt}</td>
-                                <td style={td}>{r.afspraken}</td><td style={td}>{r.bevestigd}</td><td style={td}>{pct(r.afspraken, r.bereikt)}</td>
-                              </tr>
-                            ))}
-                            <tr style={{ fontWeight: 800 }}>
-                              <td style={td}>Totaal</td><td style={td}>{totaal.gebeld}</td><td style={td}>{totaal.bereikt}</td>
-                              <td style={td}>{totaal.afspraken}</td><td style={td}>{totaal.bevestigd}</td><td style={td}>{pct(totaal.afspraken, totaal.bereikt)}</td>
-                            </tr>
-                          </tbody>
-                        </table>
-                      )}
-                    </section>
-                    <section className="card" style={{ padding: '16px 18px', overflowX: 'auto' }}>
-                      <h2 style={{ fontSize: '1.05rem', marginBottom: 4 }}>Per haak</h2>
-                      <p style={{ color: 'var(--text-muted)', fontSize: '0.82rem', margin: '0 0 8px' }}>Alleen gesprekken waarin iemand opnam.</p>
-                      {overzicht.haken.length === 0 ? <p style={{ color: 'var(--text-muted)' }}>Nog geen gesprekken in deze periode.</p> : (
-                        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                          <thead><tr>{['Haak', 'Gebruikt', 'Afspraken', 'Slagingspercentage'].map(k => <th key={k} style={th}>{k}</th>)}</tr></thead>
-                          <tbody>
-                            {overzicht.haken.map(h => (
-                              <tr key={h.haak}>
-                                <td style={td}>{tool.haken.find(x => x.id === h.haak)?.label || h.haak}</td>
-                                <td style={td}>{h.gebruikt}</td><td style={td}>{h.afspraken}</td><td style={td}>{pct(h.afspraken, h.gebruikt)}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      )}
-                    </section>
-                  </>
-                )}
-              </div>
-            )}
           </>
         )}
       </div>

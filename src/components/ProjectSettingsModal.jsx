@@ -108,6 +108,11 @@ export default function ProjectSettingsModal({ isOpen, onClose, campaign, agents
   const [appointmentScheduling, setAppointmentScheduling] = useState(false)
   const [kwartaalBellen, setKwartaalBellen] = useState(false) // v99
   const [mailOptin, setMailOptin] = useState(false) // v175
+  // v186: belvloer per project
+  const [belvloerAan, setBelvloerAan] = useState(false)
+  const [belkamerUrl, setBelkamerUrl] = useState('')
+  const [belvloerDoel, setBelvloerDoel] = useState('')
+  const [belvloerChat, setBelvloerChat] = useState(false) // v186b
   // v104: afboekknoppen die in dit project NIET in het belscherm staan
   const [hiddenDisp, setHiddenDisp] = useState([])
   const [customReasons, setCustomReasons] = useState([])
@@ -138,6 +143,10 @@ export default function ProjectSettingsModal({ isOpen, onClose, campaign, agents
     setAppointmentScheduling(campaign.appointment_scheduling_enabled === true)
     setKwartaalBellen(campaign.kwartaal_bellen_enabled === true)
     setMailOptin(campaign.mail_optin_enabled === true)
+    setBelvloerAan(campaign.belvloer_enabled === true)
+    setBelkamerUrl(campaign.belkamer_url || '')
+    setBelvloerDoel(campaign.belvloer_dagdoel ? String(campaign.belvloer_dagdoel) : '')
+    setBelvloerChat(campaign.belvloer_chat !== false)
     setHiddenDisp(Array.isArray(campaign.hidden_dispositions) ? campaign.hidden_dispositions : [])
     setOfferteOrgId(campaign.offerte_org_id || '')
     supabase.from('organizations').select('id, name, afzender_naam, afzender_email').order('name')
@@ -291,6 +300,17 @@ export default function ProjectSettingsModal({ isOpen, onClose, campaign, agents
       if (mailOptin !== (campaign.mail_optin_enabled === true)) {
         const { error } = await supabase.from('campaigns').update({ mail_optin_enabled: mailOptin }).eq('id', campaign.id)
         if (error) throw error
+      }
+      // v186: belvloer aan/uit, belkamer en teamdoel
+      {
+        const url = belkamerUrl.trim() || null
+        const doel = belvloerDoel.trim() === '' ? null : parseInt(belvloerDoel, 10)
+        if (url && !/^https:\/\/\S+$/.test(url)) throw new Error('De link van de belkamer moet beginnen met https://')
+        if (doel !== null && !(doel >= 1 && doel <= 500)) throw new Error('Het teamdoel van de belvloer is een getal van 1 tot 500')
+        if (belvloerAan !== (campaign.belvloer_enabled === true) || url !== (campaign.belkamer_url || null) || doel !== (campaign.belvloer_dagdoel ?? null) || belvloerChat !== (campaign.belvloer_chat !== false)) {
+          const { error } = await supabase.from('campaigns').update({ belvloer_enabled: belvloerAan, belkamer_url: url, belvloer_dagdoel: doel, belvloer_chat: belvloerChat }).eq('id', campaign.id)
+          if (error) throw error
+        }
       }
       // v104: afboekknoppen per project
       const oudHidden = Array.isArray(campaign.hidden_dispositions) ? campaign.hidden_dispositions : []
@@ -622,6 +642,28 @@ export default function ProjectSettingsModal({ isOpen, onClose, campaign, agents
                   Knop "Opt-in mail" in het belscherm
                 </label>
                 <p className="text-muted" style={{ fontSize: '0.72rem', margin: '6px 0 0' }}>De beller klikt als de klant zegt dat mailen mag. Een kopie van de lead gaat dan naar de lijst "Maillijst" in dit project. Bestaat die lijst nog niet, dan wordt hij gemaakt. Een maillijst is geen bellijst: niemand krijgt die leads in de belwachtrij. De lead zelf blijft in zijn bellijst.</p>
+              </div>
+            )}
+
+            {/* v186: digitale belvloer */}
+            {projectType !== 'recruitment' && (
+              <div>
+                <label className={labelStyle}>Belvloer</label>
+                <label className="flex items-center gap-2" style={{ cursor: 'pointer', fontSize: '0.85rem' }}>
+                  <input type="checkbox" checked={belvloerAan} onChange={e => setBelvloerAan(e.target.checked)} />
+                  Belvloer aan voor dit project
+                </label>
+                <p className="text-muted" style={{ fontSize: '0.72rem', margin: '6px 0 8px' }}>Bellers en managers van dit project zien wie er belt, de teller van het team en een feed met afspraken, deals en berichten van het team. In het belscherm staat een strook met een popup. Er staan geen cijfers per persoon in.</p>
+                {belvloerAan && (
+                  <div style={{ display: 'grid', gap: 8 }}>
+                    <input className="form-dark w-full" value={belkamerUrl} onChange={e => setBelkamerUrl(e.target.value)} placeholder="Link van de belkamer (Google Meet of Discord), https://..." aria-label="Link van de belkamer" />
+                    <label className="flex items-center gap-2" style={{ cursor: 'pointer', fontSize: '0.85rem' }}>
+                      <input type="checkbox" checked={belvloerChat} onChange={e => setBelvloerChat(e.target.checked)} />
+                      Berichten van het team aan (zet uit als jullie alleen in Discord praten)
+                    </label>
+                    <input className="form-dark w-full" inputMode="numeric" value={belvloerDoel} onChange={e => setBelvloerDoel(e.target.value.replace(/[^0-9]/g, ''))} placeholder="Teamdoel: afspraken per dag (leeg = geen doel)" aria-label="Teamdoel afspraken per dag" />
+                  </div>
+                )}
               </div>
             )}
 

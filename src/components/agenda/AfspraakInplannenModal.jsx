@@ -3,7 +3,7 @@
 // Doet hetzelfde als "Afspraak gemaakt" in het belscherm: status
 // afspraak_gemaakt, appointment_at, assigned_to = accountmanager,
 // appointment_type, appointment_by = wie inplant, plus conflictcheck.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { CalendarPlus, X, Search } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
@@ -11,7 +11,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../Toast'
 import PersonSelect from '../PersonSelect'
 import { APPOINTMENT_TYPES, DEFAULT_APPOINTMENT_TYPE, duurTekst } from '../../lib/appointmentConfig'
-import { SENTIMENTS, findAppointmentConflict } from '../../lib/appointments'
+import { SENTIMENTS, findAppointmentConflict, bezetteAccountmanagers } from '../../lib/appointments'
 
 function pad(n) { return String(n).padStart(2, '0') }
 function toDateInput(d) { return d ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` : '' }
@@ -35,6 +35,8 @@ export default function AfspraakInplannenModal({ isOpen, onClose, onSaved, initi
   const [fout, setFout] = useState('')
   const [opslaan, setOpslaan] = useState(false)
   const zoekRef = useRef(null)
+  // Wie is op het gekozen moment bezet? null = nog niet bekend (dan tonen we iedereen)
+  const [bezet, setBezet] = useState(null)
 
   useEffect(() => {
     if (!isOpen) return
@@ -70,6 +72,40 @@ export default function AfspraakInplannenModal({ isOpen, onClose, onSaved, initi
     }, 250)
     return () => { weg = true; clearTimeout(t) }
   }, [zoek, isOpen, lead])
+
+  // Alleen accountmanagers tonen die op het gekozen moment vrij zijn
+  // (blokkades + andere afspraken, met de duur van de gekozen soort).
+  // Lukt ophalen niet, dan tonen we iedereen: de conflictcheck bij opslaan blijft.
+  const leadId = lead?.id || null
+  // Als tekst, zodat een nieuwe lijst met dezelfde mensen niet opnieuw ophaalt
+  const amIdsKey = people.map(p => p.id).join(',')
+  useEffect(() => {
+    if (!isOpen) return
+    setBezet(null)
+    const start = datum && tijd ? new Date(`${datum}T${tijd}`) : null
+    const amIds = amIdsKey ? amIdsKey.split(',') : []
+    if (!start || isNaN(start.getTime()) || amIds.length === 0) return
+    let weg = false
+    const t = setTimeout(async () => {
+      try {
+        const set = await bezetteAccountmanagers({ amIds, start, type: soort, excludeLeadId: leadId })
+        if (!weg) setBezet(set)
+      } catch {
+        if (!weg) setBezet(null)
+      }
+    }, 200)
+    return () => { weg = true; clearTimeout(t) }
+  }, [isOpen, datum, tijd, soort, leadId, amIdsKey])
+
+  const vrijeMensen = useMemo(
+    () => (bezet ? people.filter(p => !bezet.has(p.id)) : people),
+    [people, bezet]
+  )
+
+  // Is de gekozen accountmanager op het nieuwe moment niet meer vrij, dan vervalt de keuze
+  useEffect(() => {
+    if (bezet && amId && bezet.has(amId)) setAmId('')
+  }, [bezet, amId])
 
   function kiesLead(l) {
     setLead(l)
@@ -186,7 +222,14 @@ export default function AfspraakInplannenModal({ isOpen, onClose, onSaved, initi
 
           <div>
             <span style={label}>Accountmanager</span>
-            <PersonSelect people={people} value={amId} onChange={setAmId} emptyLabel="Kies accountmanager" className="form-dark" style={veld} />
+            <PersonSelect people={vrijeMensen} value={amId} onChange={setAmId} emptyLabel="Kies accountmanager" className="form-dark" style={veld} />
+            {bezet && (
+              <div className={vrijeMensen.length === 0 ? 'text-error text-xs' : 'text-muted text-xs'} style={{ marginTop: 6, fontWeight: vrijeMensen.length === 0 ? 700 : 400 }}>
+                {vrijeMensen.length === 0
+                  ? 'Niemand is vrij op dit moment. Kies een andere datum of tijd.'
+                  : `${vrijeMensen.length} van ${people.length} vrij op dit moment. Wie bezet is staat er niet bij.`}
+              </div>
+            )}
           </div>
 
           <div>

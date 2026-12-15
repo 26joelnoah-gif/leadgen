@@ -1,0 +1,261 @@
+// v186: het blok van de belvloer. 1 onderdeel voor alle plekken: popup in het
+// belscherm, los venster en de pagina. Het past zich aan zijn eigen breedte aan
+// (zie src/styles/belvloer.css). Bewust GEEN cijfers per persoon: de teller is
+// van het team, wie-is-er toont alleen de stand.
+import { useEffect, useRef, useState } from 'react'
+import { ExternalLink, X, Settings, Timer, Pin, Trash2, Send, Coffee, Video, ChevronDown, ChevronUp } from 'lucide-react'
+import '../../styles/belvloer.css'
+import { useAuth } from '../../context/AuthContext'
+import { useToast } from '../Toast'
+import { useBelvloer, useBelvloerHartslag, usePauze } from '../../hooks/useBelvloer'
+import { STAND_INFO, BELBLOK_MINUTEN, PAUZE_MINUTEN, initialen, voornaam, tijd, systeemTekst, isSysteem, zetPauze, openBelvloerVenster } from '../../lib/belvloer'
+
+function BlokKlok({ eindAt }) {
+  const [nu, setNu] = useState(() => Date.now())
+  useEffect(() => { const t = setInterval(() => setNu(Date.now()), 1000); return () => clearInterval(t) }, [])
+  const sec = Math.max(0, Math.round((new Date(eindAt).getTime() - nu) / 1000))
+  return <span className="bv-klok">{String(Math.floor(sec / 60)).padStart(2, '0')}:{String(sec % 60).padStart(2, '0')}</span>
+}
+
+function Bericht({ b, naam, eigen, beheer, reactie, onTop, onTip, onWeg }) {
+  const [open, setOpen] = useState(false)
+  const top = (
+    <button type="button" className={`bv-top ${reactie?.ik ? 'is-aan' : ''}`} onClick={() => onTop(b.id)} title="Laat zien dat je dit goed vindt">
+      Top{reactie?.n ? ` ${reactie.n}` : ''}
+    </button>
+  )
+  if (isSysteem(b)) {
+    const soort = b.soort === 'hulp' ? 'is-hulp' : (b.soort === 'blok' || b.soort === 'blok_klaar') ? 'is-neutraal' : ''
+    return (
+      <div className={`bv-sys ${soort}`}>
+        <span style={{ minWidth: 0 }}>{systeemTekst(b, voornaam(naam))} <span style={{ opacity: 0.7 }}>· {tijd(b.created_at)}</span></span>
+        {b.soort !== 'hulp' && top}
+      </div>
+    )
+  }
+  const lang = (b.tekst || '').length > 160 || (b.tekst || '').split('\n').length > 3
+  return (
+    <div>
+      <div className="bv-bericht-kop">
+        <strong>{voornaam(naam)}</strong>
+        <span className="bv-zacht" style={{ fontSize: '0.72rem' }}>{tijd(b.created_at)}</span>
+        {b.soort === 'tip' && <span className="bv-zacht" style={{ fontSize: '0.72rem' }}><Pin size={11} /> tip</span>}
+        <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+          {(eigen || beheer) && <button type="button" className="bv-link" onClick={() => onTip(b.id, b.soort !== 'tip')}>{b.soort === 'tip' ? 'Geen tip meer' : 'Bewaar als tip'}</button>}
+          {(eigen || beheer) && <button type="button" className="bv-link" onClick={() => onWeg(b.id)} aria-label="Bericht verwijderen"><Trash2 size={12} /></button>}
+          {top}
+        </span>
+      </div>
+      <div className={`bv-tekst ${lang && !open ? 'is-kort' : ''}`}>{b.tekst}</div>
+      {lang && <button type="button" className="bv-link" onClick={() => setOpen(o => !o)}>{open ? 'minder' : 'meer'}</button>}
+    </div>
+  )
+}
+
+// bv = resultaat van useBelvloer. Zo kan de strook in het belscherm dezelfde
+// data delen met de popup (1 verbinding in plaats van 2).
+export function BelvloerInhoud({ bv, aanwezigStand = 'online', onSluit, toonLosVenster = true }) {
+  const { user } = useAuth()
+  const toast = useToast()
+  const pauzeTot = usePauze()
+  useBelvloerHartslag(bv.campaignId, aanwezigStand)
+  const [tekst, setTekst] = useState('')
+  const [bezig, setBezig] = useState(false)
+  const [namenOpen, setNamenOpen] = useState(false)
+  const [tipsOpen, setTipsOpen] = useState(false)
+  const [paneel, setPaneel] = useState(null) // 'instellen' | 'blok' | 'pauze' | null
+  const [vorm, setVorm] = useState({ focus: '', dagdoel: '', belkamer: '' })
+  const [wegId, setWegId] = useState(null)
+  const feedRef = useRef(null)
+  const onderaan = useRef(true)
+
+  const { project, teller, blok, mensen, berichten, beheer, chatAan } = bv
+  // v186b: staan berichten uit, dan toont de feed alleen de automatische regels
+  const feed = berichten.filter(b => b.soort !== 'tip' && (chatAan || isSysteem(b)))
+  const tips = chatAan ? berichten.filter(b => b.soort === 'tip').slice(-5).reverse() : []
+
+  // nieuwe berichten: mee naar beneden, behalve als je zelf omhoog hebt gescrold
+  useEffect(() => {
+    const el = feedRef.current
+    if (el && onderaan.current) el.scrollTop = el.scrollHeight
+  }, [feed.length, bv.laden])
+  function opScroll() {
+    const el = feedRef.current
+    if (el) onderaan.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60
+  }
+
+  async function verstuur(e) {
+    e?.preventDefault()
+    if (bezig || !tekst.trim()) return
+    setBezig(true)
+    const { error } = await bv.stuur(tekst)
+    setBezig(false)
+    if (error) { toast(`Bericht niet verstuurd: ${error.message}`, 'error'); return }
+    setTekst('')
+    onderaan.current = true
+  }
+  async function doe(actie, goed) {
+    if (bezig) return
+    setBezig(true)
+    const { error } = await actie()
+    setBezig(false)
+    if (error) { toast(error.message || 'Dat lukte niet', 'error'); return false }
+    if (goed) toast(goed, 'success')
+    return true
+  }
+  function openInstellen() {
+    setVorm({ focus: project?.focus || '', dagdoel: project?.dagdoel ? String(project.dagdoel) : '', belkamer: project?.belkamer_url || '' })
+    setPaneel(p => p === 'instellen' ? null : 'instellen')
+  }
+  async function bewaarInstellen() {
+    const doel = vorm.dagdoel.trim() === '' ? null : parseInt(vorm.dagdoel, 10)
+    if (doel !== null && !(doel >= 1 && doel <= 500)) { toast('Het teamdoel is een getal van 1 tot 500', 'error'); return }
+    const ok = await doe(() => bv.instellen({ focus: vorm.focus, dagdoel: doel, belkamer: vorm.belkamer }), 'Opgeslagen')
+    if (ok) setPaneel(null)
+  }
+  function klikWeg(id) {
+    if (wegId !== id) { setWegId(id); setTimeout(() => setWegId(w => (w === id ? null : w)), 4000); toast('Klik nog een keer om het bericht te verwijderen', 'info'); return }
+    setWegId(null)
+    doe(() => bv.verwijder(id))
+  }
+
+  if (bv.laden && !bv.stand) return <div className="bv"><div className="bv-rij bv-zacht">Belvloer laden...</div></div>
+  if (bv.fout && !bv.stand) return <div className="bv"><div className="bv-rij bv-fout">{bv.fout}</div></div>
+
+  const afspraken = teller?.afspraken || 0
+  const doel = project?.dagdoel || null
+  const aantal = { belt: 0, online: 0, pauze: 0, weg: 0 }
+  for (const m of mensen) aantal[m.stand] += 1
+  const erZijn = mensen.filter(m => m.stand !== 'weg')
+  const samenvatting = [aantal.belt && `${aantal.belt} ${aantal.belt === 1 ? 'belt' : 'bellen'}`, aantal.online && `${aantal.online} online`, aantal.pauze && `${aantal.pauze} pauze`].filter(Boolean).join(', ') || 'Nog niemand online'
+
+  const wieIsEr = (
+    <div className="bv-rij">
+      <button type="button" className="bv-mensen" onClick={() => setNamenOpen(o => !o)} aria-expanded={namenOpen}>
+        {erZijn.slice(0, 8).map(m => (
+          <span key={m.id} className="bv-bol" style={{ borderColor: STAND_INFO[m.stand].kleur }} title={`${m.naam}: ${STAND_INFO[m.stand].label}`}>{initialen(m.naam)}</span>
+        ))}
+        <span className="bv-zacht" style={{ marginLeft: 2 }}>{samenvatting}</span>
+        <span className="bv-zacht" style={{ marginLeft: 'auto' }}>{namenOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}</span>
+      </button>
+      {namenOpen && (
+        <div className="bv-naamlijst">
+          {mensen.map(m => (
+            <div key={m.id} className="bv-naam" style={{ opacity: m.stand === 'weg' ? 0.55 : 1 }}>
+              <span className="bv-stip" style={{ background: STAND_INFO[m.stand].kleur }} />
+              <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.naam}{m.id === user?.id ? ' (jij)' : ''}</span>
+              <span className="bv-zacht" style={{ marginLeft: 'auto', whiteSpace: 'nowrap' }}>
+                {STAND_INFO[m.stand].label}{m.pauzeTot ? ` tot ${new Date(m.pauzeTot).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}` : ''}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+
+  return (
+    <div className="bv">
+      <div className="bv-kop">
+        <span className="bv-kop-titel">Belvloer · {project?.naam}</span>
+        <span className="bv-kop-knoppen">
+          {beheer && <button type="button" className="bv-ik" onClick={() => setPaneel(p => p === 'blok' ? null : 'blok')} title="Belblok" aria-label="Belblok"><Timer size={16} /></button>}
+          {beheer && <button type="button" className="bv-ik" onClick={openInstellen} title="Instellen" aria-label="Instellen"><Settings size={16} /></button>}
+          {toonLosVenster && <button type="button" className="bv-ik" onClick={() => openBelvloerVenster(bv.campaignId)} title="Los venster" aria-label="Open in een los venster"><ExternalLink size={16} /></button>}
+          {onSluit && <button type="button" className="bv-ik" onClick={onSluit} title="Sluiten" aria-label="Sluiten"><X size={16} /></button>}
+        </span>
+      </div>
+
+      {paneel === 'instellen' && beheer && (
+        <div className="bv-form">
+          <label htmlFor="bv-focus">Focus van vandaag (staat bovenaan voor iedereen)</label>
+          <input id="bv-focus" className="bv-veld" maxLength={200} value={vorm.focus} onChange={e => setVorm(v => ({ ...v, focus: e.target.value }))} placeholder="Bijvoorbeeld: dakdekkers in regio Arnhem" />
+          <label htmlFor="bv-doel">Teamdoel: afspraken per dag</label>
+          <input id="bv-doel" className="bv-veld" inputMode="numeric" value={vorm.dagdoel} onChange={e => setVorm(v => ({ ...v, dagdoel: e.target.value.replace(/[^0-9]/g, '') }))} placeholder="Leeg = geen doel" />
+          <label htmlFor="bv-kamer">Link van de belkamer (Google Meet of Discord)</label>
+          <input id="bv-kamer" className="bv-veld" value={vorm.belkamer} onChange={e => setVorm(v => ({ ...v, belkamer: e.target.value }))} placeholder="https://..." />
+          <div className="bv-acties">
+            <button type="button" className="bv-knop is-accent" disabled={bezig} onClick={bewaarInstellen}>Opslaan</button>
+            <button type="button" className="bv-knop" onClick={() => setPaneel(null)}>Annuleren</button>
+          </div>
+        </div>
+      )}
+      {paneel === 'blok' && beheer && (
+        <div className="bv-form">
+          <label>{blok ? 'Er loopt een belblok' : 'Start een belblok: samen bellen met een klok'}</label>
+          <div className="bv-acties">
+            {blok
+              ? <button type="button" className="bv-knop" disabled={bezig} onClick={async () => { if (await doe(() => bv.blokStop(), 'Belblok gestopt')) setPaneel(null) }}>Stop het belblok</button>
+              : BELBLOK_MINUTEN.map(m => (
+                <button key={m} type="button" className="bv-knop" disabled={bezig} onClick={async () => { if (await doe(() => bv.blokStart(m), `Belblok van ${m} min gestart`)) setPaneel(null) }}>{m} min</button>
+              ))}
+          </div>
+        </div>
+      )}
+
+      <div className="bv-rij">
+        <div className="bv-teller">
+          <span><strong>Team vandaag:</strong> {afspraken}{doel ? ` van ${doel}` : ''} {afspraken === 1 && !doel ? 'afspraak' : 'afspraken'}</span>
+          <span className="bv-zacht">{teller?.belletjes || 0} belletjes{teller?.deals ? ` · ${teller.deals} ${teller.deals === 1 ? 'deal' : 'deals'}` : ''}</span>
+        </div>
+        {doel && <div className="bv-balk" aria-hidden="true"><div style={{ width: `${Math.min(100, Math.round((afspraken / doel) * 100))}%` }} /></div>}
+      </div>
+
+      {blok && (
+        <div className="bv-rij bv-blok">
+          <span><Timer size={14} style={{ verticalAlign: '-2px' }} /> Belblok: {blok.belletjes} belletjes, {blok.afspraken} {blok.afspraken === 1 ? 'afspraak' : 'afspraken'}</span>
+          <BlokKlok eindAt={blok.eind_at} />
+        </div>
+      )}
+
+      <div className="bv-lijf">
+        <div className="bv-zij">{wieIsEr}</div>
+        <div className="bv-hoofd">
+          <div className="bv-feed" ref={feedRef} onScroll={opScroll}>
+            {project?.focus && <div className="bv-focus"><strong>Focus:</strong> {project.focus}</div>}
+            {tips.length > 0 && (
+              <div className="bv-tips">
+                <button type="button" className="bv-link" style={{ textAlign: 'left', fontWeight: 700 }} onClick={() => setTipsOpen(o => !o)}>
+                  <Pin size={11} /> Wat werkte ({tips.length}) {tipsOpen ? 'verbergen' : 'tonen'}
+                </button>
+                {tipsOpen && tips.map(b => (
+                  <Bericht key={b.id} b={b} naam={bv.namen[b.profile_id]} eigen={b.profile_id === user?.id} beheer={beheer} reactie={bv.reactiePer[b.id]} onTop={bv.reageer} onTip={(id, aan) => doe(() => bv.zetTip(id, aan))} onWeg={klikWeg} />
+                ))}
+              </div>
+            )}
+            {feed.length === 0 && <div className="bv-zacht">Nog niets vandaag. Een afspraak of deal komt hier vanzelf te staan.</div>}
+            {feed.map(b => (
+              <Bericht key={b.id} b={b} naam={b.profile_id ? bv.namen[b.profile_id] : ''} eigen={b.profile_id === user?.id} beheer={beheer} reactie={bv.reactiePer[b.id]} onTop={bv.reageer} onTip={(id, aan) => doe(() => bv.zetTip(id, aan), aan ? 'Bewaard als tip' : null)} onWeg={klikWeg} />
+            ))}
+          </div>
+          <div className="bv-voet">
+            {paneel === 'pauze' && (
+              <div className="bv-acties">
+                {PAUZE_MINUTEN.map(m => <button key={m} type="button" className="bv-knop" onClick={() => { zetPauze(m); setPaneel(null) }}>{m} min pauze</button>)}
+              </div>
+            )}
+            {chatAan && (
+              <form className="bv-invoer" onSubmit={verstuur}>
+                <input value={tekst} onChange={e => setTekst(e.target.value)} maxLength={1000} placeholder="Bericht aan het team..." aria-label="Bericht aan het team" />
+                <button type="submit" className="bv-knop is-accent" disabled={bezig || !tekst.trim()} aria-label="Verstuur"><Send size={14} /></button>
+              </form>
+            )}
+            <div className="bv-acties">
+              {pauzeTot
+                ? <button type="button" className="bv-knop is-waarschuwing" onClick={() => zetPauze(null)}><Coffee size={14} /> Pauze stoppen</button>
+                : <button type="button" className="bv-knop" onClick={() => setPaneel(p => p === 'pauze' ? null : 'pauze')}><Coffee size={14} /> Pauze</button>}
+              {project?.belkamer_url && (
+                <a className={`bv-knop ${chatAan ? '' : 'is-accent'}`} href={project.belkamer_url} target="_blank" rel="noopener noreferrer"><Video size={14} /> {chatAan ? 'Belkamer' : 'Praat mee in de belkamer'}</a>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export default function Belvloer({ campaignId, ...rest }) {
+  const bv = useBelvloer(campaignId)
+  return <BelvloerInhoud bv={bv} {...rest} />
+}
