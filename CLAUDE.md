@@ -2097,3 +2097,34 @@ Twee-zijdig platform:
   uitleg); afspraak_verwijderen controleert niet op klant_id, niet of
   p_persoon bij het project hoort en bij admin niet op organisatie; het
   bolletje "nieuw" op de belvloer-knop telt bij openen alle geladen berichten.
+
+- **BELVLOER: HULPVRAGEN MET TIJDEN, BERICHTEN 24 UUR, PAUZEKLOK (v188,
+  2026-12-16, migratie toegepast):**
+  1. `public.belvloer_hulpvragen` (campaign_id, profile_id = vrager, lead_id,
+     tekst, bericht_id, status open | ingetrokken | opgelost | verlopen,
+     gemeld_aan, gevraagd_at, afgehandeld_at, afgehandeld_door). Bedoeld om later
+     te zien hoe snel hulp komt en van wie; er is nog GEEN overzichtspagina.
+     RLS: lezen de vrager zelf of beheer (mijn_belvloer_beheer_ids), schrijven
+     alleen via RPC. `belvloer_hulp` maakt nu ook zo'n rij (max 1 open per
+     persoon per project). `belvloer_hulp_afhandelen(p_id, p_actie)`:
+     'intrekken' alleen de vrager, 'opgelost' alleen admin/manager van het
+     project en niet de vrager zelf (anders zegt de tijd niets). Opgelost =
+     melding type belvloer_hulp_opgelost aan de vrager. De hulpregel in de feed
+     wordt bij afhandelen weggehaald. Blijft 2 jaar staan.
+  2. Scherm: blok met open hulpvragen bovenaan de belvloer (Hulpvragen in
+     Belvloer.jsx, met "wacht n min"), knop Intrekken / Opgelost. In het
+     belscherm wordt de knop Hulp "Hulp gevraagd · intrekken"; beheer ziet een
+     chip "n hulp" op de Belvloer-knop. Hulp staat niet meer in de feed.
+  3. Berichten blijven 24 uur staan, tips 180 dagen. belvloer_opruimen draait nu
+     elk uur (:17) en laat open hulpvragen na 24 uur verlopen. useBelvloer
+     filtert zelf ook op 24 uur (BERICHT_MAX_MS).
+  4. FIX verwijderen: Supabase stuurt een DELETE niet door op een kanaal met een
+     kolomfilter. useBelvloer haalt het bericht nu zelf van het scherm en
+     luistert apart (zonder filter) naar DELETE. REGEL: reken bij realtime met
+     een filter nooit op het DELETE-seintje.
+  5. Teller: drie vakken (afspraken groot met "/ doel", belletjes, deals) en de
+     regel "nog n tot het teamdoel". Blijft van het team, niet per persoon.
+  6. Pauze is een klok die oploopt (geen vooraf gekozen tijd); localStorage
+     'reachconnect-belvloer-pauze' bewaart de START, max 3 uur (PAUZE_MAX_MS).
+  7. Wie niet online is tonen we niet, ook niet als aantal (besluit Noah).
+  Migratie: supabase/migrations/migration_v188_belvloer_hulpvragen.sql.

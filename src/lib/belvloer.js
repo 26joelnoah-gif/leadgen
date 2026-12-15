@@ -7,7 +7,9 @@ import { supabase } from './supabase'
 export const AANWEZIG_MS = 150 * 1000
 export const HARTSLAG_MS = 60 * 1000
 export const BELBLOK_MINUTEN = [25, 45, 60]
-export const PAUZE_MINUTEN = [5, 15, 30]
+// Pauze is een timer die optelt tot je hem stopt. Vergeten te stoppen: na
+// zoveel tijd vervalt hij vanzelf (ook de volgende ochtend).
+export const PAUZE_MAX_MS = 3 * 60 * 60 * 1000
 
 const LS_PROJECT = 'reachconnect-belvloer-project'
 const LS_POPUP = 'reachconnect-belvloer-popup'
@@ -39,16 +41,27 @@ export async function haalBelvloerProjecten(userId, { vers = false } = {}) {
 
 // ---- pauze: 1 stand voor alle onderdelen op de pagina ----
 const pauzeLuisteraars = new Set()
-export function leesPauzeTot() {
+// Sinds wanneer heb ik pauze (ISO), of null. Een moment in de toekomst is een
+// oude waarde (vroeger stond hier een eindtijd) en telt niet.
+export function leesPauzeSinds() {
   const v = lees(LS_PAUZE)
   if (!v) return null
-  const t = new Date(v)
-  if (isNaN(t) || t.getTime() <= Date.now()) { schrijf(LS_PAUZE, null); return null }
+  const t = new Date(v).getTime()
+  const nu = Date.now()
+  if (isNaN(t) || t > nu || nu - t > PAUZE_MAX_MS) { schrijf(LS_PAUZE, null); return null }
   return v
 }
-export function zetPauze(minuten) {
-  schrijf(LS_PAUZE, minuten ? new Date(Date.now() + minuten * 60000).toISOString() : null)
+export function zetPauze(aan) {
+  schrijf(LS_PAUZE, aan ? new Date().toISOString() : null)
   pauzeLuisteraars.forEach(f => f())
+}
+// 75 -> "01:15", 3700 -> "1:01:40"
+export function klokTekst(seconden) {
+  const s = Math.max(0, Math.floor(seconden))
+  const u = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  const pad = n => String(n).padStart(2, '0')
+  return u > 0 ? `${u}:${pad(m)}:${pad(s % 60)}` : `${pad(m)}:${pad(s % 60)}`
 }
 export function volgPauze(f) { pauzeLuisteraars.add(f); return () => pauzeLuisteraars.delete(f) }
 
@@ -57,9 +70,11 @@ export function volgPauze(f) { pauzeLuisteraars.add(f); return () => pauzeLuiste
 let laatsteSlag = { key: '', at: 0 }
 export async function stuurHartslag(userId, campaignId, stand) {
   if (!userId || !campaignId) return
-  const pauzeTot = leesPauzeTot()
-  const echteStand = pauzeTot ? 'pauze' : stand
-  const key = `${campaignId}|${echteStand}|${pauzeTot || ''}`
+  const pauzeSinds = leesPauzeSinds()
+  const echteStand = pauzeSinds ? 'pauze' : stand
+  // pauze_tot = het moment waarop de pauze uiterlijk vanzelf vervalt
+  const pauzeTot = pauzeSinds ? new Date(new Date(pauzeSinds).getTime() + PAUZE_MAX_MS).toISOString() : null
+  const key = `${campaignId}|${echteStand}|${pauzeSinds || ''}`
   const nu = Date.now()
   if (laatsteSlag.key === key && nu - laatsteSlag.at < 45000) return
   if (stand !== 'belt' && laatsteSlag.key.includes('|belt|') && nu - laatsteSlag.at < 90000) return
@@ -82,6 +97,14 @@ export const STAND_INFO = {
   online: { label: 'online', kleur: 'var(--info, #3B82F6)', volgorde: 1 },
   pauze: { label: 'pauze', kleur: 'var(--warning, #F59E0B)', volgorde: 2 },
   weg: { label: 'weg', kleur: 'var(--text-muted)', volgorde: 3 },
+}
+
+// Hoe lang iets al duurt, in gewone woorden: "nu net", "4 min", "1 u 12 min"
+export function duurTekst(seconden) {
+  const m = Math.floor(Math.max(0, seconden) / 60)
+  if (m < 1) return 'nu net'
+  if (m < 60) return `${m} min`
+  return `${Math.floor(m / 60)} u ${m % 60} min`
 }
 
 export function initialen(naam) {

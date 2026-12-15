@@ -10,7 +10,18 @@
 .bv-ik { background: transparent; border: none; color: var(--text-muted); cursor: pointer; padding: 5px; border-radius: 8px; display: inline-flex; }
 .bv-ik:hover { background: var(--bg-elevated); color: var(--text-primary); }
 .bv-rij { padding: 8px 12px; border-bottom: 1px solid var(--border); }
-.bv-teller { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.bv-teller-kop { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 0.72rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 6px; }
+.bv-cijfers { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 6px; }
+.bv-cijfer { background: var(--bg-elevated); border-radius: 10px; padding: 7px 10px; display: grid; gap: 1px; min-width: 0; }
+.bv-cijfer.is-hoofd { background: var(--success-bg); }
+.bv-cijfer.is-hoofd .bv-getal { color: var(--success); }
+.bv-getal { font-size: 1.35rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.bv-getal small { font-size: 0.8rem; font-weight: 700; opacity: .75; }
+.bv-cijfer-naam { font-size: 0.74rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bv-hulplijst { display: grid; gap: 6px; background: var(--warning-bg); }
+.bv-hulpregel { display: flex; gap: 8px; align-items: flex-start; color: var(--text-primary); }
+.bv-hulpregel > svg { color: var(--warning); }
+.bv-hulptijd { color: var(--text-muted); font-size: 0.76rem; white-space: nowrap; }
 .bv-balk { height: 6px; background: var(--bg-elevated); border-radius: 3px; margin-top: 6px; overflow: hidden; }
 .bv-balk > div { height: 100%; background: var(--success, #10B981); border-radius: 3px; transition: width .4s; }
 .bv-zacht { color: var(--text-muted); }
@@ -77,3 +88,5 @@
 /* los venster en pagina */
 .bv-venster { height: 100vh; height: 100dvh; padding: 8px; box-sizing: border-box; background: var(--bg-dark); }
 .bv-pagina { height: calc(100vh - 190px); min-height: 420px; }
+
+.bv-badge.is-hulp { background: var(--warning, #F59E0B); color: #111; }

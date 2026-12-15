@@ -3,12 +3,12 @@
 // (zie src/styles/belvloer.css). Bewust GEEN cijfers per persoon: de teller is
 // van het team, wie-is-er toont alleen de stand.
 import { useEffect, useRef, useState } from 'react'
-import { ExternalLink, X, Settings, Timer, Pin, Trash2, Send, Coffee, Video, ChevronDown, ChevronUp } from 'lucide-react'
+import { ExternalLink, X, Settings, Timer, Pin, Trash2, Send, Coffee, Video, ChevronDown, ChevronUp, LifeBuoy } from 'lucide-react'
 import '../../styles/belvloer.css'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../Toast'
 import { useBelvloer, useBelvloerHartslag, usePauze } from '../../hooks/useBelvloer'
-import { STAND_INFO, BELBLOK_MINUTEN, PAUZE_MINUTEN, initialen, voornaam, tijd, systeemTekst, isSysteem, zetPauze, openBelvloerVenster } from '../../lib/belvloer'
+import { STAND_INFO, BELBLOK_MINUTEN, klokTekst, duurTekst, initialen, voornaam, tijd, systeemTekst, isSysteem, zetPauze, openBelvloerVenster } from '../../lib/belvloer'
 
 function BlokKlok({ eindAt }) {
   const [nu, setNu] = useState(() => Date.now())
@@ -52,18 +52,57 @@ function Bericht({ b, naam, eigen, beheer, reactie, onTop, onTip, onWeg }) {
   )
 }
 
+// v188: open hulpvragen. De vrager kan intrekken, beheer meldt af als opgelost.
+// De tijd loopt mee, zodat je ziet hoe lang iemand al wacht.
+export function Hulpvragen({ bv, userId, onDoe, bezig }) {
+  const [nu, setNu] = useState(() => Date.now())
+  useEffect(() => { const t = setInterval(() => setNu(Date.now()), 30000); return () => clearInterval(t) }, [])
+  const lijst = bv.hulpvragen || []
+  if (lijst.length === 0) return null
+  return (
+    <div className="bv-rij bv-hulplijst">
+      {lijst.map(h => {
+        const eigen = h.profile_id === userId
+        return (
+          <div key={h.id} className="bv-hulpregel">
+            <LifeBuoy size={14} style={{ flexShrink: 0, marginTop: 2 }} />
+            <span style={{ minWidth: 0, flex: 1 }}>
+              <strong>{eigen ? 'Jij vraagt hulp' : `${voornaam(bv.namen[h.profile_id])} vraagt hulp`}</strong>
+              {h.tekst ? `: ${h.tekst}` : ''}
+              <span className="bv-hulptijd"> · {tijd(h.gevraagd_at)}, wacht {duurTekst((nu - new Date(h.gevraagd_at).getTime()) / 1000)}</span>
+            </span>
+            {eigen
+              ? <button type="button" className="bv-knop" disabled={bezig} onClick={() => onDoe(h.id, 'intrekken')}>Intrekken</button>
+              : bv.beheer && <button type="button" className="bv-knop is-accent" disabled={bezig} onClick={() => onDoe(h.id, 'opgelost')}>Opgelost</button>}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 // bv = resultaat van useBelvloer. Zo kan de strook in het belscherm dezelfde
 // data delen met de popup (1 verbinding in plaats van 2).
+// Loopt op zolang de pauze duurt: 00:07, 12:40, 1:02:15
+function PauzeKlok({ sinds }) {
+  const [nu, setNu] = useState(() => Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNu(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [])
+  return <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 800 }}>{klokTekst((nu - new Date(sinds).getTime()) / 1000)}</span>
+}
+
 export function BelvloerInhoud({ bv, aanwezigStand = 'online', onSluit, toonLosVenster = true }) {
   const { user } = useAuth()
   const toast = useToast()
-  const pauzeTot = usePauze()
+  const pauzeSinds = usePauze()
   useBelvloerHartslag(bv.campaignId, aanwezigStand)
   const [tekst, setTekst] = useState('')
   const [bezig, setBezig] = useState(false)
   const [namenOpen, setNamenOpen] = useState(false)
   const [tipsOpen, setTipsOpen] = useState(false)
-  const [paneel, setPaneel] = useState(null) // 'instellen' | 'blok' | 'pauze' | null
+  const [paneel, setPaneel] = useState(null) // 'instellen' | 'blok' | null
   const [vorm, setVorm] = useState({ focus: '', dagdoel: '', belkamer: '' })
   const [wegId, setWegId] = useState(null)
   const feedRef = useRef(null)
@@ -71,7 +110,8 @@ export function BelvloerInhoud({ bv, aanwezigStand = 'online', onSluit, toonLosV
 
   const { project, teller, blok, mensen, berichten, beheer, chatAan } = bv
   // v186b: staan berichten uit, dan toont de feed alleen de automatische regels
-  const feed = berichten.filter(b => b.soort !== 'tip' && (chatAan || isSysteem(b)))
+  // hulpvragen staan in hun eigen blok bovenaan (v188), niet meer in de feed
+  const feed = berichten.filter(b => b.soort !== 'tip' && b.soort !== 'hulp' && (chatAan || isSysteem(b)))
   const tips = chatAan ? berichten.filter(b => b.soort === 'tip').slice(-5).reverse() : []
 
   // nieuwe berichten: mee naar beneden, behalve als je zelf omhoog hebt gescrold
@@ -140,19 +180,17 @@ export function BelvloerInhoud({ bv, aanwezigStand = 'online', onSluit, toonLosV
       </button>
       {namenOpen && (
         <div className="bv-naamlijst">
-          {/* Alleen wie er nu is. Wie weg is tellen we, zonder namen: een lange
-              rij afwezigen staat raar en zegt niets over het team van vandaag. */}
+          {/* Alleen wie er nu is. Wie weg is tonen we niet, ook niet als aantal. */}
           {erZijn.length === 0 && <div className="bv-naam bv-zacht">Nog niemand online</div>}
           {erZijn.map(m => (
             <div key={m.id} className="bv-naam">
               <span className="bv-stip" style={{ background: STAND_INFO[m.stand].kleur }} />
               <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.naam}{m.id === user?.id ? ' (jij)' : ''}</span>
               <span className="bv-zacht" style={{ marginLeft: 'auto', whiteSpace: 'nowrap' }}>
-                {STAND_INFO[m.stand].label}{m.pauzeTot ? ` tot ${new Date(m.pauzeTot).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}` : ''}
+                {STAND_INFO[m.stand].label}
               </span>
             </div>
           ))}
-          {aantal.weg > 0 && erZijn.length > 0 && <div className="bv-naam bv-zacht">{aantal.weg} niet online</div>}
         </div>
       )}
     </div>
@@ -198,12 +236,29 @@ export function BelvloerInhoud({ bv, aanwezigStand = 'online', onSluit, toonLosV
       )}
 
       <div className="bv-rij">
-        <div className="bv-teller">
-          <span><strong>Team vandaag:</strong> {afspraken}{doel ? ` van ${doel}` : ''} {afspraken === 1 && !doel ? 'afspraak' : 'afspraken'}</span>
-          <span className="bv-zacht">{teller?.belletjes || 0} belletjes{teller?.deals ? ` · ${teller.deals} ${teller.deals === 1 ? 'deal' : 'deals'}` : ''}</span>
+        <div className="bv-teller-kop">
+          <span>Team vandaag</span>
+          {doel && <span>{afspraken >= doel ? 'Teamdoel gehaald' : `nog ${doel - afspraken} tot het teamdoel`}</span>}
+        </div>
+        <div className="bv-cijfers">
+          <div className="bv-cijfer is-hoofd">
+            <span className="bv-getal">{afspraken}{doel ? <small> / {doel}</small> : null}</span>
+            <span className="bv-cijfer-naam">{afspraken === 1 && !doel ? 'afspraak' : 'afspraken'}</span>
+          </div>
+          <div className="bv-cijfer">
+            <span className="bv-getal">{teller?.belletjes || 0}</span>
+            <span className="bv-cijfer-naam">belletjes</span>
+          </div>
+          <div className="bv-cijfer">
+            <span className="bv-getal">{teller?.deals || 0}</span>
+            <span className="bv-cijfer-naam">{teller?.deals === 1 ? 'deal' : 'deals'}</span>
+          </div>
         </div>
         {doel && <div className="bv-balk" aria-hidden="true"><div style={{ width: `${Math.min(100, Math.round((afspraken / doel) * 100))}%` }} /></div>}
       </div>
+
+      <Hulpvragen bv={bv} userId={user?.id} bezig={bezig}
+        onDoe={(id, actie) => doe(() => bv.hulpAfhandelen(id, actie), actie === 'intrekken' ? 'Hulpvraag ingetrokken' : 'Afgemeld als opgelost')} />
 
       {blok && (
         <div className="bv-rij bv-blok">
@@ -233,11 +288,6 @@ export function BelvloerInhoud({ bv, aanwezigStand = 'online', onSluit, toonLosV
             ))}
           </div>
           <div className="bv-voet">
-            {paneel === 'pauze' && (
-              <div className="bv-acties">
-                {PAUZE_MINUTEN.map(m => <button key={m} type="button" className="bv-knop" onClick={() => { zetPauze(m); setPaneel(null) }}>{m} min pauze</button>)}
-              </div>
-            )}
             {chatAan && (
               <form className="bv-invoer" onSubmit={verstuur}>
                 <input value={tekst} onChange={e => setTekst(e.target.value)} maxLength={1000} placeholder="Bericht aan het team..." aria-label="Bericht aan het team" />
@@ -245,9 +295,9 @@ export function BelvloerInhoud({ bv, aanwezigStand = 'online', onSluit, toonLosV
               </form>
             )}
             <div className="bv-acties">
-              {pauzeTot
-                ? <button type="button" className="bv-knop is-waarschuwing" onClick={() => zetPauze(null)}><Coffee size={14} /> Pauze stoppen</button>
-                : <button type="button" className="bv-knop" onClick={() => setPaneel(p => p === 'pauze' ? null : 'pauze')}><Coffee size={14} /> Pauze</button>}
+              {pauzeSinds
+                ? <button type="button" className="bv-knop is-waarschuwing" onClick={() => zetPauze(false)}><Coffee size={14} /> Pauze stoppen <PauzeKlok sinds={pauzeSinds} /></button>
+                : <button type="button" className="bv-knop" onClick={() => zetPauze(true)}><Coffee size={14} /> Pauze</button>}
               {project?.belkamer_url && (
                 <a className={`bv-knop ${chatAan ? '' : 'is-accent'}`} href={project.belkamer_url} target="_blank" rel="noopener noreferrer"><Video size={14} /> {chatAan ? 'Belkamer' : 'Praat mee in de belkamer'}</a>
               )}

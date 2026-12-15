@@ -5,9 +5,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
-import { haalBelvloerProjecten, stuurHartslag, standVan, STAND_INFO, HARTSLAG_MS, volgPauze, leesPauzeTot } from '../lib/belvloer'
+import { haalBelvloerProjecten, stuurHartslag, standVan, STAND_INFO, HARTSLAG_MS, volgPauze, leesPauzeSinds } from '../lib/belvloer'
 
 const FEED_MAX = 80
+// v188: een bericht blijft 24 uur staan (tips langer). De database ruimt elk
+// uur op; dit filter zorgt dat het scherm niet op die ronde hoeft te wachten.
+const BERICHT_MAX_MS = 24 * 3600000
 
 export function useBelvloerProjecten() {
   const { user } = useAuth()
@@ -38,10 +41,11 @@ export function useBelvloerHartslag(campaignId, stand = 'online') {
   }, [user?.id, campaignId, stand])
 }
 
+// Sinds wanneer ik pauze heb (ISO) of null
 export function usePauze() {
-  const [tot, setTot] = useState(() => leesPauzeTot())
+  const [tot, setTot] = useState(() => leesPauzeSinds())
   useEffect(() => {
-    const bij = () => setTot(leesPauzeTot())
+    const bij = () => setTot(leesPauzeSinds())
     const stop = volgPauze(bij)
     const t = setInterval(bij, 30000)
     return () => { stop(); clearInterval(t) }
@@ -55,6 +59,7 @@ export function useBelvloer(campaignId) {
   const [berichten, setBerichten] = useState([])
   const [reacties, setReacties] = useState([]) // [{ bericht_id, profile_id }]
   const [aanwezig, setAanwezig] = useState([])
+  const [hulpvragen, setHulpvragen] = useState([]) // open hulpvragen (v188)
   const [extraNamen, setExtraNamen] = useState({})
   // v186b: berichten van het team staan per project aan of uit (standaard uit:
   // praten gaat in Discord, de belvloer toont alleen wat Discord niet weet)
@@ -81,6 +86,17 @@ export function useBelvloer(campaignId) {
     setReacties(data || [])
   }, [])
 
+  // v188: open hulpvragen. De beller ziet alleen zijn eigen, beheer ziet alles (RLS).
+  const laadHulp = useCallback(async () => {
+    if (!campaignId) return
+    const { data, error } = await supabase.from('belvloer_hulpvragen')
+      .select('id, profile_id, tekst, gevraagd_at')
+      .eq('campaign_id', campaignId).eq('status', 'open')
+      .gt('gevraagd_at', new Date(Date.now() - BERICHT_MAX_MS).toISOString())
+      .order('gevraagd_at', { ascending: true })
+    if (!error) setHulpvragen(data || [])
+  }, [campaignId])
+
   const standStraks = useCallback(() => {
     clearTimeout(standTimer.current)
     standTimer.current = setTimeout(laadStand, 1200)
@@ -93,17 +109,20 @@ export function useBelvloer(campaignId) {
   // eerste keer laden
   useEffect(() => {
     let alive = true
-    setStand(null); setBerichten([]); setReacties([]); setAanwezig([]); setFout(null)
+    setStand(null); setBerichten([]); setReacties([]); setAanwezig([]); setHulpvragen([]); setFout(null)
     if (!campaignId || !user?.id) { setLaden(false); return }
     setLaden(true)
     ;(async () => {
       const [, feed, wie, inst] = await Promise.all([
         laadStand(),
         supabase.from('belvloer_berichten').select('id, campaign_id, profile_id, soort, tekst, created_at')
-          .eq('campaign_id', campaignId).order('created_at', { ascending: false }).limit(FEED_MAX),
+          .eq('campaign_id', campaignId)
+          .or(`soort.eq.tip,created_at.gte.${new Date(Date.now() - BERICHT_MAX_MS).toISOString()}`)
+          .order('created_at', { ascending: false }).limit(FEED_MAX),
         supabase.from('belvloer_aanwezig').select('profile_id, campaign_id, stand, pauze_tot, gezien_at')
           .eq('campaign_id', campaignId).gt('gezien_at', new Date(Date.now() - 10 * 60000).toISOString()),
         supabase.from('campaigns').select('belvloer_chat').eq('id', campaignId).maybeSingle(),
+        laadHulp(),
       ])
       if (!alive) return
       setChatAan(inst.data?.belvloer_chat === true)
@@ -115,7 +134,7 @@ export function useBelvloer(campaignId) {
       if (alive) setLaden(false)
     })()
     return () => { alive = false }
-  }, [campaignId, user?.id, laadStand, laadReacties])
+  }, [campaignId, user?.id, laadStand, laadReacties, laadHulp])
 
   // realtime
   useEffect(() => {
@@ -136,15 +155,22 @@ export function useBelvloer(campaignId) {
         })
         if (p.eventType === 'INSERT' && rij.soort !== 'chat' && rij.soort !== 'tip') standStraks()
       })
+      // Verwijderd door een collega: dat seintje heeft alleen het id en gaat
+      // niet door het projectfilter, dus apart luisteren en op id weghalen.
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'belvloer_berichten' }, p => {
+        const id = p.old?.id
+        if (id) setBerichten(prev => (prev.some(b => b.id === id) ? prev.filter(b => b.id !== id) : prev))
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'belvloer_aanwezig', filter }, p => {
         if (p.eventType === 'DELETE') return
         setAanwezig(prev => [...prev.filter(a => a.profile_id !== p.new.profile_id), p.new])
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'belvloer_blokken', filter }, standStraks)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'belvloer_hulpvragen', filter }, () => { laadHulp() })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'belvloer_reacties' }, reactiesStraks)
       .subscribe()
     return () => { supabase.removeChannel(kanaal); clearTimeout(standTimer.current); clearTimeout(reactieTimer.current) }
-  }, [campaignId, user?.id, standStraks, reactiesStraks])
+  }, [campaignId, user?.id, standStraks, reactiesStraks, laadHulp])
 
   // teller elke minuut verversen + klok voor "wie is er"
   useEffect(() => {
@@ -189,6 +215,11 @@ export function useBelvloer(campaignId) {
     }).sort((a, b) => STAND_INFO[a.stand].volgorde - STAND_INFO[b.stand].volgorde || String(a.naam).localeCompare(String(b.naam)))
   }, [stand?.leden, aanwezig, nu])
 
+  // alleen wat nog geen 24 uur oud is (tips blijven); `nu` tikt elke minuut
+  const berichtenNu = useMemo(
+    () => berichten.filter(b => b.soort === 'tip' || nu - new Date(b.created_at).getTime() < BERICHT_MAX_MS),
+    [berichten, nu])
+
   const reactiePer = useMemo(() => {
     const m = {}
     for (const r of reacties) {
@@ -218,7 +249,13 @@ export function useBelvloer(campaignId) {
     if (error) laadReacties()
   }
   const zetTip = (berichtId, aan) => supabase.from('belvloer_berichten').update({ soort: aan ? 'tip' : 'chat' }).eq('id', berichtId)
-  const verwijder = berichtId => supabase.from('belvloer_berichten').delete().eq('id', berichtId)
+  // Meteen zelf van het scherm halen: het realtime-seintje voor een verwijderd
+  // bericht komt niet aan op een kanaal met een filter op het project.
+  async function verwijder(berichtId) {
+    const { error } = await supabase.from('belvloer_berichten').delete().eq('id', berichtId)
+    if (!error) setBerichten(prev => prev.filter(b => b.id !== berichtId))
+    return { error }
+  }
   async function instellen({ focus, dagdoel, belkamer }) {
     const { error } = await supabase.rpc('belvloer_instellen', { p_campaign: campaignId, p_focus: focus ?? '', p_dagdoel: dagdoel || null, p_belkamer: belkamer ?? '' })
     if (!error) await laadStand()
@@ -234,11 +271,22 @@ export function useBelvloer(campaignId) {
     if (!error) await laadStand()
     return { error }
   }
-  const hulp = (leadId, tekst) => supabase.rpc('belvloer_hulp', { p_campaign: campaignId, p_lead: leadId || null, p_tekst: tekst || null })
+  async function hulp(leadId, tekst) {
+    const r = await supabase.rpc('belvloer_hulp', { p_campaign: campaignId, p_lead: leadId || null, p_tekst: tekst || null })
+    if (!r.error) laadHulp()
+    return r
+  }
+  // actie: 'intrekken' (de vrager zelf) of 'opgelost' (admin/manager van het project)
+  async function hulpAfhandelen(id, actie) {
+    const { error } = await supabase.rpc('belvloer_hulp_afhandelen', { p_id: id, p_actie: actie })
+    if (!error) setHulpvragen(prev => prev.filter(h => h.id !== id))
+    else laadHulp()
+    return { error }
+  }
 
   return {
     campaignId, laden, fout, stand, project: stand?.project || null, beheer: stand?.beheer === true,
-    teller: stand?.teller || null, blok: stand?.blok || null, mensen, namen, berichten, reactiePer, chatAan,
-    stuur, reageer, zetTip, verwijder, instellen, blokStart, blokStop, hulp, herlaad: laadStand,
+    teller: stand?.teller || null, blok: stand?.blok || null, mensen, namen, berichten: berichtenNu, hulpvragen, reactiePer, chatAan,
+    stuur, reageer, zetTip, verwijder, instellen, blokStart, blokStop, hulp, hulpAfhandelen, herlaad: laadStand,
   }
 }
