@@ -130,6 +130,7 @@ export function systeemTekst(b, naam) {
     case 'blok': return `${naam} startte een belblok van ${b.tekst}`
     case 'blok_klaar': return `Belblok klaar: ${b.tekst}`
     case 'hulp': return `${naam} vraagt hulp${b.tekst ? `: ${b.tekst}` : ''}`
+    // v191: 'belletjes' en 'team_belletjes' hebben hun hele tekst al in de rij
     default: return b.tekst || ''
   }
 }

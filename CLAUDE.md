@@ -2153,3 +2153,42 @@ Twee-zijdig platform:
      REGEL: nieuwe soort melding = rij in notifications + zo nodig een regel in
      DOEL. Het is GEEN pushmelding: iemand ziet hem alleen met de app open.
   Migratie: supabase/migrations/migration_v189_meldingen_nieuws_terugbellen.sql.
+
+- **BELVLOER: LIKE MET DUIMPJE EN CONFETTI (v190, 2026-12-16, geen migratie):**
+  de knop "Top" op de belvloer is nu een duimpje met het aantal likes
+  (LikeKnop in Belvloer.jsx, zelfde tabel belvloer_reacties). Zet je hem aan,
+  dan springt de duim op en vliegen er 10 stipjes weg (.bv-stipje, alleen
+  transform/opacity, 0,7 s). Alleen wie klikt ziet de animatie; uit bij
+  prefers-reduced-motion. .bv-feed heeft overflow-x hidden zodat de stipjes
+  geen schuifbalk geven.
+  Animatie v2: 16 felle stukjes (stipjes en reepjes), een gele ring en een
+  duim die opspringt en gevuld blijft als je like aan staat.
+  Teller (migratie toegepast): het grote cijfer is "afspraken deze week"
+  (maandag tot nu) uit het nieuwe veld teller.afspraken_week van belvloer_stand;
+  belletjes en deals blijven van vandaag en dat staat erbij. Het teamdoel per
+  dag blijft op vandaag rekenen ("vandaag 2 van 8 afspraken" + balk). Ook de
+  strook in het belscherm en de kaart op Vandaag tonen de week.
+  Migratie: supabase/migrations/migration_v190_belvloer_afspraken_week.sql.
+
+- **BELVLOER-FEED: BELLETJES (v191, 2026-12-16, migratie toegepast):** besluit
+  Noah, bewust een uitzondering op "geen cijfers per persoon" (v186): de feed
+  toont per beller bij elke 10 belletjes van vandaag "Lyos +10 belletjes · 30
+  vandaag" (soort belletjes, grijs) en voor het team bij elke 50 "Team: 150
+  belletjes vandaag" (soort team_belletjes). Trigger belvloer_bij_afboeking op
+  call_logs; belletje = geen source en niet 'teruggezet'. De hele tekst (met
+  voornaam) staat in belvloer_berichten.tekst. Niet dubbel na ongedaan maken.
+  Verder v190, alleen frontend: beheer kan elke automatische regel weghalen
+  (prullenbak) en de focusregel staat vast boven de feed.
+  Migratie: supabase/migrations/migration_v191_belvloer_belletjes.sql.
+  v192 (zelfde dag, toegepast): afspraak en deal zijn in de feed een kaartje
+  (.bv-kaart, deal = oranje): initialen, "Afspraak voor Lyos" en "Nummer 4 van
+  het team deze week". Het nummer zet de trigger in belvloer_berichten.tekst.
+
+- **EEN KNOP BEHEER IN HET ADMIN-MENU (v193, 2026-12-16, geen migratie):** de
+  tabbladen van /admin (Projecten & Leads, Team, Klanten, Personeel, Uitbetaling/
+  tarieven, Nieuws, Compliance, Dashboard) stonden ook los in het linkermenu
+  (v168). Dat was dubbel. Nu staat er in Header.jsx 1 item "Beheer" (/admin) in
+  de groep Werk; de tabbalk op de pagina doet de rest. Mensen = Sollicitanten,
+  Verklaringen, Uitbetaling; Leads en cijfers = Lead beheer, Rapportage,
+  Belgeschiedenis. Links met ?tab= werken nog wel (meldingen, oude bladwijzers).
+  REGEL: een tabblad van /admin krijgt geen eigen menu-item.

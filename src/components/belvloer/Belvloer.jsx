@@ -3,7 +3,7 @@
 // (zie src/styles/belvloer.css). Bewust GEEN cijfers per persoon: de teller is
 // van het team, wie-is-er toont alleen de stand.
 import { useEffect, useRef, useState } from 'react'
-import { ExternalLink, X, Settings, Timer, Pin, Trash2, Send, Coffee, Video, ChevronDown, ChevronUp, LifeBuoy } from 'lucide-react'
+import { ExternalLink, X, Settings, Timer, Pin, Trash2, Send, Coffee, Video, ChevronDown, ChevronUp, LifeBuoy, ThumbsUp } from 'lucide-react'
 import '../../styles/belvloer.css'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../Toast'
@@ -17,19 +17,87 @@ function BlokKlok({ eindAt }) {
   return <span className="bv-klok">{String(Math.floor(sec / 60)).padStart(2, '0')}:{String(sec % 60).padStart(2, '0')}</span>
 }
 
-function Bericht({ b, naam, eigen, beheer, reactie, onTop, onTip, onWeg }) {
-  const [open, setOpen] = useState(false)
-  const top = (
-    <button type="button" className={`bv-top ${reactie?.ik ? 'is-aan' : ''}`} onClick={() => onTop(b.id)} title="Laat zien dat je dit goed vindt">
-      Top{reactie?.n ? ` ${reactie.n}` : ''}
+// v190: like met een duimpje. Zet je hem aan, dan springt de duim op en vliegen
+// er stipjes weg. Alleen jij ziet dat; collega's zien het getal oplopen.
+const CONFETTI = ['#FF2D6F', '#FFC800', '#00E08A', '#2AA3FF', '#B44DFF', '#FF7A00']
+const CONFETTI_AANTAL = 16
+const CONFETTI_MS = 1100
+// Stipjes en reepjes in een kring; om en om dichtbij en ver, met een kleine
+// vertraging per stuk, zodat het als een knal uit elkaar spat en dan zakt.
+function maakStipjes() {
+  return Array.from({ length: CONFETTI_AANTAL }, (_, i) => {
+    const hoek = (Math.PI * 2 * i) / CONFETTI_AANTAL + (Math.random() - 0.5) * 0.35
+    const ver = (i % 2 === 0 ? 30 : 19) + Math.round(Math.random() * 10)
+    return {
+      kleur: CONFETTI[i % CONFETTI.length],
+      x: Math.round(Math.cos(hoek) * ver),
+      y: Math.round(Math.sin(hoek) * ver - 8),
+      reep: i % 3 === 0,
+      wacht: Math.round(Math.random() * 90),
+      draai: Math.round(180 + Math.random() * 360) * (i % 2 === 0 ? 1 : -1),
+    }
+  })
+}
+function LikeKnop({ reactie, onKlik }) {
+  const [stipjes, setStipjes] = useState(null)
+  const timer = useRef(null)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  function klik() {
+    if (!reactie?.ik) {
+      setStipjes(maakStipjes())
+      clearTimeout(timer.current)
+      timer.current = setTimeout(() => setStipjes(null), CONFETTI_MS)
+    }
+    onKlik()
+  }
+  return (
+    <button type="button" className={`bv-top ${reactie?.ik ? 'is-aan' : ''} ${stipjes ? 'is-knal' : ''}`} onClick={klik}
+      title="Laat zien dat je dit goed vindt" aria-label={reactie?.ik ? 'Vind ik niet meer goed' : 'Vind ik goed'} aria-pressed={reactie?.ik === true}>
+      <ThumbsUp size={14} className="bv-duim" aria-hidden="true" />
+      {reactie?.n ? <span>{reactie.n}</span> : null}
+      {stipjes && stipjes.map((st, i) => (
+        <span key={i} className={`bv-stipje ${st.reep ? 'is-reep' : ''}`} aria-hidden="true"
+          style={{ background: st.kleur, '--x': `${st.x}px`, '--y': `${st.y}px`, '--r': `${st.draai}deg`, animationDelay: `${st.wacht}ms` }} />
+      ))}
     </button>
   )
+}
+
+function Bericht({ b, naam, eigen, beheer, reactie, onTop, onTip, onWeg }) {
+  const [open, setOpen] = useState(false)
+  const top = <LikeKnop reactie={reactie} onKlik={() => onTop(b.id)} />
+  // v192: een afspraak of deal is een kaartje: wie, en de hoeveelste van het team
+  // deze week (het nummer staat in b.tekst; oude regels hebben dat niet).
+  if (b.soort === 'afspraak' || b.soort === 'deal') {
+    const deal = b.soort === 'deal'
+    const n = parseInt(b.tekst, 10)
+    const stand = !(n > 0) ? ''
+      : deal ? (n === 1 ? 'Eerste deal van deze week' : `Deal ${n} van het team deze week`)
+        : (n === 1 ? 'Eerste van het team deze week' : `Nummer ${n} van het team deze week`)
+    return (
+      <div className={`bv-kaart ${deal ? 'is-deal' : ''}`}>
+        <span className="bv-kaart-av" aria-hidden="true">{initialen(naam)}</span>
+        <span className="bv-kaart-tekst">
+          <strong>{deal ? 'Deal' : 'Afspraak'} voor {voornaam(naam)}</strong>
+          <span className="bv-kaart-sub">{stand ? `${stand} · ` : ''}{tijd(b.created_at)}</span>
+        </span>
+        <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
+          {beheer && <button type="button" className="bv-link" onClick={() => onWeg(b.id)} aria-label="Regel verwijderen" title="Regel verwijderen"><Trash2 size={12} /></button>}
+          {top}
+        </span>
+      </div>
+    )
+  }
   if (isSysteem(b)) {
-    const soort = b.soort === 'hulp' ? 'is-hulp' : (b.soort === 'blok' || b.soort === 'blok_klaar') ? 'is-neutraal' : ''
+    const soort = b.soort === 'hulp' ? 'is-hulp' : ['blok', 'blok_klaar', 'belletjes'].includes(b.soort) ? 'is-neutraal' : ''
     return (
       <div className={`bv-sys ${soort}`}>
         <span style={{ minWidth: 0 }}>{systeemTekst(b, voornaam(naam))} <span style={{ opacity: 0.7 }}>· {tijd(b.created_at)}</span></span>
-        {b.soort !== 'hulp' && top}
+        <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
+          {/* v190: een automatische regel (belblok, afspraak, deal) kan beheer weghalen */}
+          {beheer && <button type="button" className="bv-link" onClick={() => onWeg(b.id)} aria-label="Regel verwijderen" title="Regel verwijderen"><Trash2 size={12} /></button>}
+          {b.soort !== 'hulp' && top}
+        </span>
       </div>
     )
   }
@@ -162,7 +230,8 @@ export function BelvloerInhoud({ bv, aanwezigStand = 'online', onSluit, toonLosV
   if (bv.laden && !bv.stand) return <div className="bv"><div className="bv-rij bv-zacht">Belvloer laden...</div></div>
   if (bv.fout && !bv.stand) return <div className="bv"><div className="bv-rij bv-fout">{bv.fout}</div></div>
 
-  const afspraken = teller?.afspraken || 0
+  const afspraken = teller?.afspraken || 0 // vandaag: voor het teamdoel per dag
+  const afsprakenWeek = teller?.afspraken_week ?? afspraken // v190: het grote cijfer is deze week (ma t/m nu)
   const doel = project?.dagdoel || null
   const aantal = { belt: 0, online: 0, pauze: 0, weg: 0 }
   for (const m of mensen) aantal[m.stand] += 1
@@ -237,21 +306,21 @@ export function BelvloerInhoud({ bv, aanwezigStand = 'online', onSluit, toonLosV
 
       <div className="bv-rij">
         <div className="bv-teller-kop">
-          <span>Team vandaag</span>
-          {doel && <span>{afspraken >= doel ? 'Teamdoel gehaald' : `nog ${doel - afspraken} tot het teamdoel`}</span>}
+          <span>Team</span>
+          {doel && <span>{afspraken >= doel ? 'Teamdoel van vandaag gehaald' : `vandaag ${afspraken} van ${doel} afspraken`}</span>}
         </div>
         <div className="bv-cijfers">
           <div className="bv-cijfer is-hoofd">
-            <span className="bv-getal">{afspraken}{doel ? <small> / {doel}</small> : null}</span>
-            <span className="bv-cijfer-naam">{afspraken === 1 && !doel ? 'afspraak' : 'afspraken'}</span>
+            <span className="bv-getal">{afsprakenWeek}</span>
+            <span className="bv-cijfer-naam">{afsprakenWeek === 1 ? 'afspraak deze week' : 'afspraken deze week'}</span>
           </div>
           <div className="bv-cijfer">
             <span className="bv-getal">{teller?.belletjes || 0}</span>
-            <span className="bv-cijfer-naam">belletjes</span>
+            <span className="bv-cijfer-naam">belletjes vandaag</span>
           </div>
           <div className="bv-cijfer">
             <span className="bv-getal">{teller?.deals || 0}</span>
-            <span className="bv-cijfer-naam">{teller?.deals === 1 ? 'deal' : 'deals'}</span>
+            <span className="bv-cijfer-naam">{teller?.deals === 1 ? 'deal vandaag' : 'deals vandaag'}</span>
           </div>
         </div>
         {doel && <div className="bv-balk" aria-hidden="true"><div style={{ width: `${Math.min(100, Math.round((afspraken / doel) * 100))}%` }} /></div>}
@@ -270,8 +339,9 @@ export function BelvloerInhoud({ bv, aanwezigStand = 'online', onSluit, toonLosV
       <div className="bv-lijf">
         <div className="bv-zij">{wieIsEr}</div>
         <div className="bv-hoofd">
+          {/* v190: focus staat vast boven de berichten, scrolt niet mee */}
+          {project?.focus && <div className="bv-focus is-vast"><strong>Focus:</strong> {project.focus}</div>}
           <div className="bv-feed" ref={feedRef} onScroll={opScroll}>
-            {project?.focus && <div className="bv-focus"><strong>Focus:</strong> {project.focus}</div>}
             {tips.length > 0 && (
               <div className="bv-tips">
                 <button type="button" className="bv-link" style={{ textAlign: 'left', fontWeight: 700 }} onClick={() => setTipsOpen(o => !o)}>

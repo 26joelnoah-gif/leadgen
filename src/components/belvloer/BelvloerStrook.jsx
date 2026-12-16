@@ -30,8 +30,7 @@ function Strook({ campaignId, leadId }) {
   if (!bv.stand) return null
 
   const bellen = bv.mensen.filter(m => m.stand === 'belt').length
-  const afspraken = bv.teller?.afspraken || 0
-  const doel = bv.project?.dagdoel
+  const afspraken = bv.teller?.afspraken_week ?? (bv.teller?.afspraken || 0) // v190: deze week
   const laatste = [...bv.berichten].reverse().find(b => ['afspraak', 'deal', 'doel'].includes(b.soort))
   const nieuw = open ? 0 : Math.max(0, bv.berichten.length - (gezien.current ?? bv.berichten.length))
 
@@ -63,7 +62,7 @@ function Strook({ campaignId, leadId }) {
       <div className="bv-strook">
         <Users size={14} style={{ flexShrink: 0 }} />
         <span className="bv-strook-tekst">
-          {bellen} {bellen === 1 ? 'collega belt' : "collega's bellen"} · team {afspraken}{doel ? ` van ${doel}` : ''} {afspraken === 1 && !doel ? 'afspraak' : 'afspraken'}
+          {bellen} {bellen === 1 ? 'collega belt' : "collega's bellen"} · team {afspraken} {afspraken === 1 ? 'afspraak' : 'afspraken'} deze week
         </span>
         <span className="bv-strook-laatste">
           {laatste ? `${systeemTekst(laatste, voornaam(bv.namen[laatste.profile_id]))} · ${tijd(laatste.created_at)}` : ''}

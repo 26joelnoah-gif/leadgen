@@ -35,7 +35,7 @@
 .bv-stip { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 .bv-lijf { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .bv-zij { display: contents; }
-.bv-feed { flex: 1; min-height: 120px; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.bv-feed { flex: 1; min-height: 120px; overflow-y: auto; overflow-x: hidden; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
 .bv-focus { border-left: 3px solid var(--accent); background: var(--bg-elevated); padding: 5px 9px; font-size: 0.8rem; }
 .bv-sys { padding: 5px 9px; border-radius: 8px; background: var(--success-bg); color: var(--success); display: flex; justify-content: space-between; gap: 8px; align-items: center; }
 .bv-sys.is-hulp { background: var(--warning-bg); color: var(--warning); }
@@ -46,7 +46,7 @@
 .bv-tekst.is-kort { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .bv-link { background: transparent; border: none; color: var(--text-muted); cursor: pointer; padding: 0; font: inherit; font-size: 0.74rem; }
 .bv-link:hover { color: var(--text-primary); text-decoration: underline; }
-.bv-top { background: transparent; border: 1px solid transparent; color: inherit; cursor: pointer; border-radius: 999px; padding: 1px 8px; font: inherit; font-size: 0.76rem; font-weight: 700; white-space: nowrap; }
+.bv-top { background: transparent; border: 1px solid transparent; color: inherit; cursor: pointer; border-radius: 999px; padding: 1px 8px; font: inherit; font-size: 0.76rem; font-weight: 700; white-space: nowrap; position: relative; display: inline-flex; align-items: center; gap: 4px; }
 .bv-top:hover, .bv-top.is-aan { border-color: currentColor; }
 .bv-tips { background: var(--bg-elevated); border-radius: 8px; padding: 6px 9px; display: grid; gap: 4px; }
 .bv-voet { border-top: 1px solid var(--border); padding: 8px 12px; display: grid; gap: 6px; }
@@ -90,3 +90,29 @@
 .bv-pagina { height: calc(100vh - 190px); min-height: 420px; }
 
 .bv-badge.is-hulp { background: var(--warning, #F59E0B); color: #111; }
+
+/* v190: like met duimpje en confetti (alleen transform en opacity) */
+.bv-top.is-aan .bv-duim { fill: currentColor; fill-opacity: .28; }
+.bv-top.is-knal .bv-duim { animation: bv-duim .6s cubic-bezier(.2, 1.7, .35, 1); }
+.bv-top.is-knal::after { content: ''; position: absolute; left: 15px; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 2px solid #FFC800; pointer-events: none; animation: bv-ring .55s ease-out forwards; }
+.bv-stipje { position: absolute; left: 15px; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; opacity: 0; pointer-events: none; animation: bv-vlieg .95s cubic-bezier(.15, .8, .3, 1) forwards; }
+.bv-stipje.is-reep { width: 4px; height: 9px; border-radius: 1px; }
+@keyframes bv-duim { 0% { transform: scale(1) rotate(0); } 25% { transform: scale(.75) rotate(8deg); } 55% { transform: scale(1.65) rotate(-20deg); } 80% { transform: scale(.95) rotate(4deg); } 100% { transform: scale(1) rotate(0); } }
+@keyframes bv-ring { 0% { opacity: .9; transform: scale(.3); } 100% { opacity: 0; transform: scale(2.6); } }
+@keyframes bv-vlieg {
+  0% { opacity: 1; transform: translate(0, 0) scale(.3) rotate(0); }
+  55% { opacity: 1; transform: translate(var(--x), var(--y)) scale(1.15) rotate(calc(var(--r) * .7)); }
+  100% { opacity: 0; transform: translate(calc(var(--x) * 1.12), calc(var(--y) + 16px)) scale(.5) rotate(var(--r)); }
+}
+@media (prefers-reduced-motion: reduce) { .bv-top.is-knal .bv-duim { animation: none; } .bv-top.is-knal::after, .bv-stipje { display: none; } }
+
+.bv-focus.is-vast { margin: 10px 12px 0; flex-shrink: 0; }
+
+/* v192: kaartje voor een afspraak (groen) of deal (oranje) */
+.bv-kaart { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--success-bg); color: var(--success); }
+.bv-kaart.is-deal { background: var(--warning-bg); color: var(--warning); }
+.bv-kaart-av { width: 30px; height: 30px; border-radius: 50%; background: var(--success); color: var(--bg-card); display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 0.7rem; font-weight: 800; }
+.bv-kaart.is-deal .bv-kaart-av { background: var(--warning); }
+.bv-kaart-tekst { display: grid; min-width: 0; flex: 1; line-height: 1.25; }
+.bv-kaart-tekst strong { font-size: 0.92rem; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bv-kaart-sub { font-size: 0.74rem; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

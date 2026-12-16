@@ -176,32 +176,27 @@ export default function Header({ onOpenSettings }) {
 
   // Beheer voor de echte admin, ongeacht de werkmodus (v94-fix).
   // v168c: simpeler - 3 ingeklapte kopjes, max 5 per kopje.
+  // v193: de tabbladen van /admin (Team, Personeel, Projecten, Klanten, Tarieven,
+  // Nieuws, Compliance, Live) staan niet meer los in het menu: 1 knop Beheer.
+  const beheerKnop = L('/admin', 'Beheer')
   const beheerMensen = { titel: 'Mensen', inklap: true, items: [
-    ...L('/admin?tab=medewerkers', 'Team'),
     ...L('/recruitment', 'Sollicitanten'),
-    ...L('/admin?tab=personeel', 'Personeel'),
     ...L('/overeenkomsten', 'Verklaringen'), // v136
     ...L('/admin/payouts', 'Uitbetaling'),
   ] }
   const beheerLeads = { titel: 'Leads en cijfers', inklap: true, items: [
-    ...L('/admin?tab=data', 'Projecten'),
     ...L('/admin/management', 'Lead beheer'),
-    ...L('/admin?tab=klanten', 'Klanten'),
     ...L('/admin/reports', 'Rapportage'),
     ...L('/belgeschiedenis', 'Belgeschiedenis'), // v170
-    ...L('/admin?tab=dashboard', 'Live'),
   ] }
   const beheerOverig = [
-    ...L('/admin?tab=verdiensten', 'Tarieven'),
-    ...L('/admin?tab=compliance', 'Compliance'),
-    ...L('/admin?tab=nieuws', 'Nieuws'),
     ...L('/admin/telemetry', 'Telemetrie'),
     ...L('/admin/fouten', 'Foutlogboek'),
     ...L('/kanban', 'Kanban'),
   ]
   // Admin in werkmodus Admin: alleen Werk open, de rest ingeklapt
   const adminModusGroepen = [
-    { titel: 'Werk', items: [...L('/', 'Vandaag'), ...L('/leads', 'Leads', hasLeadBoard), ...L('/agenda', 'Agenda'), ...L('/belvloer', 'Belvloer')] }, // v186
+    { titel: 'Werk', items: [...L('/', 'Vandaag'), ...L('/leads', 'Leads', hasLeadBoard), ...L('/agenda', 'Agenda'), ...L('/belvloer', 'Belvloer'), ...beheerKnop] }, // v186, v193
     beheerMensen,
     beheerLeads,
     { titel: 'Meer', inklap: true, items: [
@@ -217,7 +212,7 @@ export default function Header({ onOpenSettings }) {
   ]
   // Admin in werkmodus Beller/Accountmanager: menu van die rol + beheer ingeklapt
   const adminGroepen = isRealAdmin
-    ? [beheerMensen, beheerLeads, { titel: 'Systeem', inklap: true, items: beheerOverig }]
+    ? [{ titel: 'Beheer', items: beheerKnop }, beheerMensen, beheerLeads, { titel: 'Systeem', inklap: true, items: beheerOverig }]
     : []
   const menuBron = (isRealAdmin && isAdmin) ? adminModusGroepen : [...rolGroepen, ...adminGroepen]
 

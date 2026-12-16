@@ -23,7 +23,7 @@ export default function BelvloerKaart() {
     ]).then(([s, a]) => {
       if (!alive || s.error) return
       const bellen = (a.data || []).filter(r => standVan(r) === 'belt').length
-      setInfo({ bellen, afspraken: s.data?.teller?.afspraken || 0, doel: s.data?.project?.dagdoel || null, focus: s.data?.project?.focus || null })
+      setInfo({ bellen, afspraken: s.data?.teller?.afspraken_week ?? (s.data?.teller?.afspraken || 0), doel: s.data?.project?.dagdoel || null, focus: s.data?.project?.focus || null })
     })
     return () => { alive = false }
   }, [project?.id])
@@ -35,7 +35,7 @@ export default function BelvloerKaart() {
       <div style={{ flex: 1, minWidth: 180 }}>
         <div style={{ fontWeight: 800 }}>Belvloer {project.naam}</div>
         <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-          {info.bellen} {info.bellen === 1 ? 'collega belt nu' : "collega's bellen nu"} · team {info.afspraken}{info.doel ? ` van ${info.doel}` : ''} afspraken vandaag
+          {info.bellen} {info.bellen === 1 ? 'collega belt nu' : "collega's bellen nu"} · team {info.afspraken} {info.afspraken === 1 ? 'afspraak' : 'afspraken'} deze week
           {info.focus ? ` · Focus: ${info.focus}` : ''}
         </div>
       </div>
