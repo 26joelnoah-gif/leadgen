@@ -1513,6 +1513,7 @@ export default function WorkInterface() {
               isMobile={isMobile}
               kopieKnop={<CopyButton text={currentLead.phone} label="Telefoonnummer Kopiëren" />}
               acties={renderSubActies()}
+              onNotitie={() => window.dispatchEvent(new Event('reachconnect:notitie'))}
             />
           ) : (
           <div style={{ background: 'var(--bg-card)', borderBottom: '1px solid var(--border)', padding: isMobile ? '10px 14px' : '10px 24px', display: 'flex', gap: '10px', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
@@ -1580,7 +1581,7 @@ export default function WorkInterface() {
               openen/bewerken (/briefing/:campaignId), ook als er nog niets
               staat - zo kan een beller er zelf een aanmaken. */}
           {(briefing?.call_script || briefing?.project_info || briefingCampaignId) && (
-            <div style={{ background: 'var(--bg-card)', borderBottom: '1px solid var(--border)', padding: isMobile ? '8px 12px' : '8px 24px' }}>
+            <div className="wi-scriptrij" style={{ background: 'var(--bg-card)', borderBottom: '1px solid var(--border)', padding: isMobile ? '8px 12px' : '8px 24px' }}>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
                 {[
                   briefing?.call_script && { id: 'script', label: 'Belscript', icon: <BookOpen size={14} /> },

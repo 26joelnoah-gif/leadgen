@@ -2192,3 +2192,40 @@ Twee-zijdig platform:
   Verklaringen, Uitbetaling; Leads en cijfers = Lead beheer, Rapportage,
   Belgeschiedenis. Links met ?tab= werken nog wel (meldingen, oude bladwijzers).
   REGEL: een tabblad van /admin krijgt geen eigen menu-item.
+
+- **SCHUIFBALKEN OP WINDOWS ZOALS OP DE MAC (v194, 2026-12-16, geen migratie):**
+  melding Noah: bij Omar (Windows, Edge) stonden er brede witte schuifbalken met
+  pijltjes, in het belscherm zelfs 2 naast elkaar. src/lib/schuifbalk.js meet
+  bij het starten (main.jsx) of het apparaat vaste, brede schuifbalken heeft en
+  zet dan <html data-schuif="eigen">. src/styles/scrollbars.css maakt ze dan
+  dun (6 px), rond, zonder pijltjes en doorzichtig; donkerder als de muis boven
+  het vak staat. Op een Mac met zwevende balken en op een telefoon meet hij 0
+  en verandert er niets. Chrome/Edge/Safari via ::-webkit-scrollbar; daar zet
+  het bestand scrollbar-width/-color terug naar auto, want anders tekent de
+  browser zijn eigen balk met pijltjes. Firefox krijgt scrollbar-width: thin.
+  Ook: html:has(.wi-shell) { overflow: hidden }, zodat de pagina onder het
+  belscherm niet meer mee scrolt (dat was de tweede balk).
+  REGEL: geef een element geen eigen scrollbar-width of scrollbar-color meer;
+  een balk verbergen mag wel (scrollbar-width: none + ::-webkit-scrollbar
+  display: none).
+
+- **BELSCHERM OP EEN LAAG SCHERM (v195, 2026-12-18, geen migratie):** melding
+  Noah: Omar (Windows, 1920x1080 op 150% = ongeveer 1270 x 600 in de browser)
+  kon in het belscherm van alles schuiven en de knop Notitie niet raken.
+  Oorzaak: kop + belvloerstrook + KvK-regel + 2 scriptregels + afboekbalk (2
+  rijen) namen de hele hoogte. `.wi-main-v2` mocht krimpen tot 0 (flex 1 1
+  auto, min-height 0), dus het vak met notities en de knop waren weg.
+  1. `.wi-main-v2` heeft op de computer een bodem (min-height 200 px, 150 px
+     op een laag scherm). Past het niet, dan scrolt `.wi-midden` als 1 geheel.
+  2. Compacte stand bij `(min-width: 1024px) and (max-height: 760px)`: kleinere
+     kop (plaats naast de naam), dunnere balken, afboekknoppen 36 px en op 1 rij.
+     Een hoog scherm (Mac) verandert niet. Blok v195 onderaan design-v2.css.
+  3. In die stand staat er een knop Notitie in de kop (BelHero, class
+     `bh-notitie`), altijd in beeld. Hij stuurt het event
+     `reachconnect:notitie`; LeadPaneel luistert en opent het notitievenster.
+  4. De scriptregel in WorkInterface heeft nu class `wi-scriptrij`.
+  Getest in een losse testopstelling met de echte BelHero, LeadPaneel en CSS op
+  1272 x 596, 1366 x 625, 1536 x 730 en 1440 x 790. NIET getest op de laptop
+  van Omar zelf.
+  REGEL: test een wijziging aan het belscherm ook op 1272 x 596. Een blok in
+  `.wi-midden` mag nooit tot 0 kunnen krimpen.

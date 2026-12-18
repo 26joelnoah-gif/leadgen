@@ -1,7 +1,7 @@
 // v149: kop van het nieuwe belscherm (design v2, canvas "ReachConnect
 // design-upgrade", artboard 1). Alleen opmaak: alle data en handlers komen als
 // props uit WorkInterface. Hier staat GEEN supabase-call en geen status-logica.
-import { Phone, Mail, MapPin, Globe, ShieldCheck, Clock } from 'lucide-react'
+import { Phone, Mail, MapPin, Globe, ShieldCheck, Clock, StickyNote } from 'lucide-react'
 import { normalizeWebsite } from '../../utils/urlUtils'
 import { kvkZoekUrl, rechtsvormLabel } from '../../lib/compliance'
 import { relativeDue } from '../../lib/followUps'
@@ -26,7 +26,7 @@ function redenVan(lead) {
   }
 }
 
-export default function BelHero({ lead, magBellen, isMobile, kopieKnop, acties }) {
+export default function BelHero({ lead, magBellen, isMobile, kopieKnop, acties, onNotitie }) {
   if (!lead) return null
   const reden = redenVan(lead)
   const adres = [lead.address, lead.house_number, lead.postal_code, lead.city].filter(Boolean).join(' ')
@@ -85,6 +85,13 @@ export default function BelHero({ lead, magBellen, isMobile, kopieKnop, acties }
             <a href={kvkZoekUrl(lead.name)} target="_blank" rel="noopener noreferrer" className="bh-knop" title="Zoek op kvk.nl">
               <ShieldCheck size={15} aria-hidden="true" /> KvK
             </a>
+          )}
+          {/* v195: op een laag scherm (Windows-laptop) staat Notitie ook hier, zodat
+              de knop altijd in beeld is. Tonen/verbergen doet de CSS (.bh-notitie). */}
+          {onNotitie && !isMobile && (
+            <button type="button" className="bh-knop bh-notitie" onClick={onNotitie}>
+              <StickyNote size={15} aria-hidden="true" /> Notitie
+            </button>
           )}
           <span className="bh-spacer" />
           {acties}

@@ -1,0 +1,60 @@
+/* =====================================================================
+   v194 - schuifbalken zoals op de Mac, ook op Windows.
+   Werkt ALLEEN bij <html data-schuif="eigen">. Dat zet src/lib/schuifbalk.js
+   als het apparaat vaste, brede schuifbalken heeft (Windows, Linux, Mac met
+   "altijd tonen"). Op een Mac met zwevende balken en op een telefoon
+   verandert er dus niets.
+   Kleur via tokens, dus licht en donker werken vanzelf.
+   ===================================================================== */
+
+/* Belscherm open = de pagina eronder scrolt niet mee (anders 2 balken naast
+   elkaar: die van de pagina en die van het belscherm). */
+html:has(.wi-shell) { overflow: hidden; }
+
+html[data-schuif="eigen"] {
+  --schuif: color-mix(in srgb, var(--text-primary) 16%, transparent);
+  --schuif-op: color-mix(in srgb, var(--text-primary) 32%, transparent);
+  --schuif-vast: color-mix(in srgb, var(--text-primary) 50%, transparent);
+}
+
+/* Chrome, Edge, Safari: eigen dunne balk, zonder pijltjes. */
+@supports selector(::-webkit-scrollbar) {
+  /* Een element met scrollbar-width/-color krijgt de standaardbalk van de
+     browser (met pijltjes). Daarom hier terug naar auto. Een balk die met
+     display: none verborgen is, blijft verborgen. */
+  html[data-schuif="eigen"],
+  html[data-schuif="eigen"] * { scrollbar-width: auto; scrollbar-color: auto; }
+
+  html[data-schuif="eigen"] ::-webkit-scrollbar,
+  html[data-schuif="eigen"]::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+  html[data-schuif="eigen"] ::-webkit-scrollbar-track,
+  html[data-schuif="eigen"]::-webkit-scrollbar-track { background: transparent; }
+  html[data-schuif="eigen"] ::-webkit-scrollbar-corner,
+  html[data-schuif="eigen"]::-webkit-scrollbar-corner { background: transparent; }
+  html[data-schuif="eigen"] ::-webkit-scrollbar-button,
+  html[data-schuif="eigen"]::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+
+  /* Het balkje zelf: 6 px breed, rond, met lucht eromheen. */
+  html[data-schuif="eigen"] ::-webkit-scrollbar-thumb,
+  html[data-schuif="eigen"]::-webkit-scrollbar-thumb {
+    background-color: var(--schuif);
+    border: 2px solid transparent;
+    background-clip: padding-box;
+    border-radius: 999px;
+    min-height: 36px;
+    min-width: 36px;
+  }
+  /* Muis boven het vak = balkje beter zichtbaar. */
+  html[data-schuif="eigen"] :hover::-webkit-scrollbar-thumb,
+  html[data-schuif="eigen"]:hover::-webkit-scrollbar-thumb { background-color: var(--schuif-op); }
+  html[data-schuif="eigen"] ::-webkit-scrollbar-thumb:hover,
+  html[data-schuif="eigen"] ::-webkit-scrollbar-thumb:active,
+  html[data-schuif="eigen"]::-webkit-scrollbar-thumb:hover,
+  html[data-schuif="eigen"]::-webkit-scrollbar-thumb:active { background-color: var(--schuif-vast); }
+}
+
+/* Firefox kent ::-webkit-scrollbar niet: dunne balk in dezelfde kleur. */
+@supports not selector(::-webkit-scrollbar) {
+  html[data-schuif="eigen"],
+  html[data-schuif="eigen"] * { scrollbar-width: thin; scrollbar-color: var(--schuif-op) transparent; }
+}

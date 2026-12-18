@@ -427,3 +427,42 @@
 [data-design="v2"] .wi-dispo[style*="#64748B"]:hover:not(:disabled) { color: var(--bg-surface); }
 /* Niet meer bellen: zelfde rood als de rest, niet half doorzichtig */
 [data-design="v2"] .wi-dispo.wi-gevaar { opacity: 1; }
+
+/* ===== v195: belscherm op een laag scherm (Windows-laptop op 125-150%) =====
+   Melding 18-12: bij Omar (1920x1080 op 150% = ongeveer 1270 x 600 in de
+   browser) nam alles boven het middenstuk de hele hoogte. Het vak met notities
+   kromp tot 0 en de knop Notitie was niet te raken.
+   1. Het middenstuk krimpt nooit meer tot niets. Past het niet, dan scrolt
+      .wi-midden als 1 geheel.
+   2. Bij weinig hoogte zijn kop, balken en afboekknoppen compacter.
+   3. De knop Notitie staat dan ook in de kop (BelHero), altijd in beeld. */
+@media (min-width: 1024px) {
+  [data-design="v2"] .wi-main-v2 { min-height: 200px; }
+}
+[data-design="v2"] .lp-scroll { overscroll-behavior: contain; }
+.bh-knop.bh-notitie { display: none; cursor: pointer; font-family: inherit; }
+@media (min-width: 1024px) and (max-height: 760px) {
+  [data-design="v2"] .wi-topbar { padding-top: 5px !important; padding-bottom: 5px !important; }
+  .bh { padding-top: 8px; gap: 6px; }
+  .bh-reden { padding: 4px 12px; font-size: 0.8rem; border-radius: 9px; }
+  .bh-kaart { padding: 10px 16px; }
+  .bh-naam { font-size: 1.3rem; }
+  .bh-tel { font-size: 1.25rem; }
+  .bh-wie { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; }
+  .bh-sub { margin-top: 0; font-size: 0.85rem; }
+  .bh-knoppen { margin-top: 8px; gap: 6px; }
+  .bh-bel { height: 38px; padding: 0 18px; font-size: 0.95rem; border-radius: 10px; }
+  .bh-knop, .bh-knoppen .btn { height: 34px; }
+  .bh-knop.bh-notitie { display: inline-flex; }
+  .wi-briefings { padding-top: 6px !important; }
+  .wi-briefings > .wi-briefing-item { margin-bottom: 6px !important; }
+  .wi-scriptrij, .st-panel { padding-top: 4px !important; padding-bottom: 4px !important; }
+  [data-design="v2"] .wi-main-v2 { padding-top: 8px; padding-bottom: 8px; min-height: 150px; }
+  [data-design="v2"] .lp-kop { padding: 6px 12px; }
+  [data-design="v2"] .wi-footer { padding: 7px 16px !important; }
+  [data-design="v2"] .wi-dispo, [data-design="v2"] .wi-extra > button, .wi-knoppen-laden { height: 36px; }
+  [data-design="v2"] .wi-dispo { padding-left: 10px; padding-right: 10px; }
+  .wi-dv2 { gap: 6px 10px; }
+  .wi-dgroep { gap: 6px; }
+  .wi-dgroep + .wi-dgroep { padding-left: 10px; }
+}

@@ -59,6 +59,12 @@ export default function LeadPaneel({
 
   useEffect(() => { if (venster === 'notitie') setTimeout(() => tekstRef.current?.focus(), 50) }, [venster])
   useEffect(() => { setVenster(null); setTekst('') }, [lead?.id])
+  // v195: de knop Notitie in de kop (BelHero) opent hetzelfde venster
+  useEffect(() => {
+    const open = () => setVenster('notitie')
+    window.addEventListener('reachconnect:notitie', open)
+    return () => window.removeEventListener('reachconnect:notitie', open)
+  }, [])
 
   async function bewaarNotitie() {
     const t = tekst.trim()
