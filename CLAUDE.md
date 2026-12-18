@@ -2229,3 +2229,13 @@ Twee-zijdig platform:
   van Omar zelf.
   REGEL: test een wijziging aan het belscherm ook op 1272 x 596. Een blok in
   `.wi-midden` mag nooit tot 0 kunnen krimpen.
+
+- **ONDERWERP BIJ OPT-IN MAIL (v192, 2026-12-18, migratie toegepast):** de popup
+  MailOptInModal heeft een veld "Onderwerp / interesse (optioneel)" (max 300
+  tekens). RPC `lead_opt_in_mail` kreeg een 4e parameter `p_onderwerp` (de oude
+  versie met 3 parameters is gedropt). Het onderwerp komt in `leads.mail_onderwerp`
+  van de kopie in de Maillijst en als regel "Onderwerp / interesse: ..." in de
+  notitie van de kopie. Tweede opt-in op dezelfde lead werkt het onderwerp bij,
+  een leeg veld laat het oude staan. Migratie: migration_v192_optin_onderwerp.sql.
+  Zelfde dag: 325 tandarts-leads uit "NEW Leads" (PROSELL) verplaatst naar de
+  nieuwe lijst "Tandartsen" (eenmalig, geen code).

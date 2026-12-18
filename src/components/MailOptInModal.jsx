@@ -12,6 +12,7 @@ const EMAIL_RE = /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[a-z]{2,}$/i
 export default function MailOptInModal({ lead, defaults, onClose, onKlaar }) {
   const [email, setEmail] = useState((defaults?.email || '').trim())
   const [contact, setContact] = useState((defaults?.contactpersoon || '').trim())
+  const [onderwerp, setOnderwerp] = useState('')
   const [bezig, setBezig] = useState(false)
   const [fout, setFout] = useState('')
   const emailOk = EMAIL_RE.test(email.trim())
@@ -21,7 +22,7 @@ export default function MailOptInModal({ lead, defaults, onClose, onKlaar }) {
     setBezig(true)
     setFout('')
     const { data, error } = await supabase.rpc('lead_opt_in_mail', {
-      p_lead: lead.id, p_email: email.trim(), p_contact: contact.trim() || null,
+      p_lead: lead.id, p_email: email.trim(), p_contact: contact.trim() || null, p_onderwerp: onderwerp.trim() || null,
     })
     if (error) {
       setFout(error.message || 'Opslaan mislukt')
@@ -52,6 +53,10 @@ export default function MailOptInModal({ lead, defaults, onClose, onKlaar }) {
           <div>
             <label style={labelStyle}>Contactpersoon</label>
             <input type="text" autoComplete="off" value={contact} onChange={e => setContact(e.target.value)} placeholder="Voornaam" style={inputStyle} />
+          </div>
+          <div>
+            <label style={labelStyle}>Onderwerp / interesse (optioneel)</label>
+            <input type="text" autoComplete="off" maxLength={300} value={onderwerp} onChange={e => setOnderwerp(e.target.value)} placeholder="Bijv. nieuwe website, meer aanvragen, offerte" style={inputStyle} />
           </div>
           {fout && (
             <div style={{ background: 'var(--danger-bg)', color: 'var(--danger)', border: '1px solid var(--danger)', borderRadius: '8px', padding: '10px 12px', fontSize: '0.85rem' }}>{fout}</div>
